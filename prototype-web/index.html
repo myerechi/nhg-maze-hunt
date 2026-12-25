@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NHG 프로토타입</title>
+<meta name="claude:search" content="2D 미로에서 내 앞 부채꼴 시야로 숨겨진 무기(권총, 칼, 산탄총, 투척 도끼)를 찾고, 먼저 주운 플레이어가 술래가 되는 순간 미로 벽이 무너지며 3D 1인칭으로 바뀌어 사냥이 시작되는 브라우저 게임 프로토타입. 도망자는 질주, 연막, 덫, 보호막, 포털로 버틴다. 봇 3명과 여러 라운드를 돌며 처치와 생존 점수를 겨룬다. 난이도와 소리를 고를 수 있다. 미로 틀은 원, 육각형, 마름모, 십자, 하트, 고리, 네모로 바뀐다. 흰 평면도 같은 미로가 회색 콘크리트 미로로 솟아오른다. 숨바꼭질, 술래잡기, 1인칭 슈팅, 미로 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" hidden>
+  <div id="top">
+    <div class="panel" id="roundBox"><div id="round"></div><div id="seed"></div></div>
+    <div class="panel" id="phaseBox"><div id="phase"></div><div id="timer"></div><div id="timebarBox"><div id="timebar"></div></div></div>
+    <div id="side">
+      <div class="panel" id="scores"></div>
+      <canvas id="minimap" width="400" height="400" hidden></canvas>
+      <div id="feed"></div>
+    </div>
+  </div>
+  <div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
+  <div id="big"></div>
+  <div id="danger" hidden></div>
+  <div id="cross" hidden></div>
+  <div id="lockHint" hidden></div>
+  <div id="vignette"></div>
+  <div id="hurt"></div>
+  <div id="bottom"><div class="panel" id="status" hidden></div></div>
+</div>
+<div id="overlay" class="show"><div class="card"><h1>NHG</h1><p class="lead">불러오는 중…</p></div></div>
+<script>
+  // If the game files or three.js fail to load, say so instead of "loading" forever.
+  addEventListener('error', function (e) {
+    var t = e.target;
+    if (window.__game || (t && t !== window && t.tagName !== 'SCRIPT')) return;
+    var o = document.getElementById('overlay');
+    if (o) {
+      o.className = 'show';
+      o.innerHTML = '<div class="card"><h2>불러오기 실패</h2><p class="lead">게임 파일이나 3D 라이브러리(three.js)를 받지 못함. 새로고침해 보기.</p></div>';
+    }
+  }, true);
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

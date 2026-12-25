@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nhg-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/serve.mjs", "prototype-web", "5173"],
+      "port": 5173
+    }
+  ]
+}

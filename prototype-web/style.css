@@ -193,6 +193,27 @@ kbd {
   font: 700 13px/1 var(--body); background: var(--paper); border: 1px solid var(--line);
   border-bottom-width: 2px; border-radius: 6px; padding: 3px 6px; color: var(--ink);
 }
+/* Online rooms */
+.field { display: grid; gap: 5px; margin-bottom: 16px; font-size: 14px; font-weight: 700; color: var(--muted); }
+input[type="text"] { font: 700 18px/1 var(--body); min-height: 48px; width: 100%; padding: 0 14px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); user-select: text; -webkit-user-select: text; }
+input[type="text"]:focus-visible { outline: 3px solid var(--red); outline-offset: 1px; }
+.joinRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; border-top: 1px solid var(--line); margin-top: 22px; padding-top: 16px; }
+.joinRow .field { margin: 0; }
+.code { letter-spacing: 0.2em; text-transform: uppercase; }
+.code::placeholder { opacity: 0.35; }
+button:disabled { opacity: 0.4; cursor: default; }
+.card .roomCode { font: 40px/1 var(--title); letter-spacing: 0.12em; margin: 0 0 18px; }
+.sheet h1.bigCode { margin-top: 8px; font-size: clamp(56px, 11vh, 96px); letter-spacing: 0.06em; user-select: text; -webkit-user-select: text; }
+.invite { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 14px 0 18px; }
+.invite input { font-size: 15px; font-weight: 400; color: var(--muted); }
+.seats { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 6px; }
+.seats li { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--paper); font-size: 17px; }
+.seats li > span:last-child { margin-left: auto; font-size: 14px; color: var(--muted); }
+.seats .bot { background: none; border: 1px dashed rgba(22, 24, 28, 0.25); }
+.seats .bot b { font-weight: 400; color: var(--muted); }
+.wait { margin: 0; font-size: 17px; flex: 1; }
+.lobbyOpts { display: grid; gap: 16px; }
+.lobbyOpts .picks.shapes { margin: 0; }
 .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 button {
   font: 900 17px/1 var(--body); min-height: 48px; padding: 0 24px; border-radius: 12px;

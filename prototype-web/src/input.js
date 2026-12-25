@@ -111,13 +111,14 @@ export class Input {
       if (this.raw && err?.name === 'NotSupportedError') {
         this.raw = false;
         await this.request();
-      } else this.lockFailed();
+      } else this.lockFailed(err);
     }
   }
 
-  lockFailed() {
+  lockFailed(err) {
     this.pending = 0;
     if (this.locked) return;
+    this.lastError = String(err);
     if (this.everLocked) this.retryAt = performance.now() + 700; // worked before: only too early after Esc
     else this.refused = true;
   }

@@ -1,9 +1,10 @@
 // Dresses the collapsed maze as a real place: wall and floor surfaces, things on the walls, in corners,
 // over corridors and on top of the walls, and tall landmarks outside to find your way by.
-// Everything is instanced. Only corner props are solid (see `solids`); the rest hugs walls or hangs high.
+// Everything is instanced. Only corner props are solid (see props.js); the rest hugs walls or hangs high.
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { THEMES } from './themes.js';
+import { DIR4 } from './props.js';
 
 const T = CFG.TILE, H = CFG.WALL_H, PI = Math.PI;
 const { BoxGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, IcosahedronGeometry, TorusGeometry, CircleGeometry } = THREE;
@@ -77,11 +78,11 @@ const ruins = () => ({
       glow: [cone(0.12, 0.42, '#ffb43c', 0, 2.68, 0.3), cone(0.07, 0.28, '#fff0a8', 0, 2.62, 0.31)],
     },
   ],
-  corner: [
-    { w: 3, r: 0.42, lit: [box(0.86, 0.2, 0.86, STONE[1], 0, 0.1, 0), cyl(0.33, 1.1, STONE[0], 0, 0.75, 0, 0, 0, 0, 0.31), cyl(0.31, 0.3, STONE[2], 0.03, 1.42, 0, 0.16, 0, 0.2, 0.29, 7)] },
-    { w: 3, r: 0.38, lit: [cyl(0.2, 0.5, '#a5573a', 0, 0.25, 0, 0, 0, 0, 0.36), cyl(0.36, 0.34, '#b7633f', 0, 0.67, 0, 0, 0, 0, 0.2), cyl(0.24, 0.1, '#8f4a30', 0, 0.89, 0), ...bush(0.8).map((p) => ({ ...p, y: p.y + 0.85 }))] },
-    { w: 4, r: 0.45, lit: bush(1.3) },
-    { w: 2, r: 0.45, lit: [rock(0.42, STONE[1], 0, 0.3, 0, 1), rock(0.26, STONE[2], 0.35, 0.18, 0.25, 2), rock(0.2, STONE[0], -0.3, 0.14, 0.3, 4)] },
+  corner: [ // weights and sizes: CORNERS in props.js
+    { lit: [box(0.86, 0.2, 0.86, STONE[1], 0, 0.1, 0), cyl(0.33, 1.1, STONE[0], 0, 0.75, 0, 0, 0, 0, 0.31), cyl(0.31, 0.3, STONE[2], 0.03, 1.42, 0, 0.16, 0, 0.2, 0.29, 7)] },
+    { lit: [cyl(0.2, 0.5, '#a5573a', 0, 0.25, 0, 0, 0, 0, 0.36), cyl(0.36, 0.34, '#b7633f', 0, 0.67, 0, 0, 0, 0, 0.2), cyl(0.24, 0.1, '#8f4a30', 0, 0.89, 0), ...bush(0.8).map((p) => ({ ...p, y: p.y + 0.85 }))] },
+    { lit: bush(1.3) },
+    { lit: [rock(0.42, STONE[1], 0, 0.3, 0, 1), rock(0.26, STONE[2], 0.35, 0.18, 0.25, 2), rock(0.2, STONE[0], -0.3, 0.14, 0.3, 4)] },
   ],
   top: [
     { w: 4, lit: bush(1.6) },
@@ -124,11 +125,11 @@ const factory = () => ({
     { w: 3, light: ['#ffd9a0', 3], lit: [box(0.1, 0.1, 0.34, DARK, 0, 3.05, 0.17), cone(0.3, 0.22, '#2f5d50', 0, 2.95, 0.3, 0, 0, 0, 16)], glow: [ball(0.12, '#fff1c8', 0, 2.83, 0.3)] },
     { w: 2, lit: many(6, (i) => box(0.12, 0.09, 0.3, DARK, 0, 0.5 + i * 0.55, 0.15)).concat([-0.28, 0.28].map((x) => box(0.06, H, 0.06, STEEL, x, H / 2, 0.3)), many(6, (i) => box(0.56, 0.04, 0.05, STEEL, 0, 0.5 + i * 0.55, 0.3))) },
   ],
-  corner: [
-    { w: 3, r: 0.4, lit: barrel('#2f6690') },
-    { w: 3, r: 0.4, lit: [...barrel('#b04a2c'), box(0.3, 0.3, 0.02, YEL, 0, 0.5, 0.31)] },
-    { w: 3, r: 0.48, lit: [...crate(0.8, 0, 0, 0, 0.15), ...crate(0.5, 0.05, 0.8, 0.02, 0.6)] },
-    { w: 2, r: 0.42, lit: many(4, (i) => part(new TorusGeometry(0.29, 0.12, 8, 18), '#24262a', noise(i) * 0.06, 0.12 + i * 0.22, noise(i + 2) * 0.06, PI / 2)) },
+  corner: [ // weights and sizes: CORNERS in props.js
+    { lit: barrel('#2f6690') },
+    { lit: [...barrel('#b04a2c'), box(0.3, 0.3, 0.02, YEL, 0, 0.5, 0.31)] },
+    { lit: [...crate(0.8, 0, 0, 0, 0.15), ...crate(0.5, 0.05, 0.8, 0.02, 0.6)] },
+    { lit: many(4, (i) => part(new TorusGeometry(0.29, 0.12, 8, 18), '#24262a', noise(i) * 0.06, 0.12 + i * 0.22, noise(i + 2) * 0.06, PI / 2)) },
   ],
   top: [
     { w: 3, lit: [box(1.7, 1, 1.4, '#8d9499', 0, 0.55, 0), part(new CircleGeometry(0.4, 18), DARK, 0, 0.55, 0.71), ring(0.42, 0.04, STEEL, 0, 0.55, 0.72), cyl(0.1, 0.7, STEEL, 0.5, 1.3, 0)] },
@@ -175,14 +176,14 @@ const night = () => ({
     { w: 3, light: ['#ff9a5a', 2.6], lit: [cyl(0.02, 3.4, '#17182b', 0, 3.2, 0.2, 0, 0, PI / 2), ...[-1.2, -0.4, 0.4, 1.2].flatMap((x) => caps(x, 2.85, 0.2))], glow: [-1.2, -0.4, 0.4, 1.2].flatMap((x) => lantern(x, 2.85, 0.19)) },
     { w: 2, lit: [...many(3, (i) => [box(0.62, 0.86, 0.02, ['#e9e4d6', '#c23b4a', '#3f7f9a'][i], -0.75 + i * 0.74, 1.7 + noise(i) * 0.12, 0.015, 0, 0, noise(i + 4) * 0.1 - 0.05), box(0.4, 0.07, 0.025, '#17182b', -0.75 + i * 0.74, 1.85, 0.02), part(new CircleGeometry(0.14, 12), '#ffd23f', -0.75 + i * 0.74, 1.56, 0.03)])] },
   ],
-  corner: [
+  corner: [ // weights and sizes: CORNERS in props.js
     { // vending machine
-      w: 3, r: 0.48, light: ['#bfe9ff', 2.2], lit: [box(0.8, 1.85, 0.7, '#c23b4a', 0, 0.93, 0), box(0.16, 0.5, 0.03, '#17182b', 0.28, 0.95, 0.36), ...many(12, (i) => box(0.09, 0.17, 0.02, ['#c23b4a', '#3f7f9a', '#e0a92e'][i % 3], -0.29 + (i % 4) * 0.13, 0.98 + Math.floor(i / 4) * 0.27, 0.385))],
+      light: ['#bfe9ff', 2.2], lit: [box(0.8, 1.85, 0.7, '#c23b4a', 0, 0.93, 0), box(0.16, 0.5, 0.03, '#17182b', 0.28, 0.95, 0.36), ...many(12, (i) => box(0.09, 0.17, 0.02, ['#c23b4a', '#3f7f9a', '#e0a92e'][i % 3], -0.29 + (i % 4) * 0.13, 0.98 + Math.floor(i / 4) * 0.27, 0.385))],
       glow: [box(0.56, 0.86, 0.02, '#e6f7ff', -0.09, 1.27, 0.36)],
     },
-    { w: 2, r: 0.4, lit: [cyl(0.27, 0.8, '#4c5f6b', 0, 0.4, 0, 0, 0, 0, 0.32), cyl(0.35, 0.08, '#37454e', 0, 0.84, 0), rock(0.24, '#23242e', 0.38, 0.2, 0.2, 2)] },
-    { w: 3, r: 0.4, lit: [cyl(0.26, 0.46, '#8a5f3c', 0, 0.23, 0, 0, 0, 0, 0.34), ...bush(1.05).map((p) => ({ ...p, y: p.y + 0.4 }))] },
-    { w: 2, r: 0.48, lit: [...crate(0.7, 0, 0, 0, 0.2), ...many(7, (i) => ball(0.13, ['#e2703a', '#d9a441'][i % 2], Math.cos(i) * 0.2, 0.76, Math.sin(i) * 0.2))] },
+    { lit: [cyl(0.27, 0.8, '#4c5f6b', 0, 0.4, 0, 0, 0, 0, 0.32), cyl(0.35, 0.08, '#37454e', 0, 0.84, 0), rock(0.24, '#23242e', 0.38, 0.2, 0.2, 2)] },
+    { lit: [cyl(0.26, 0.46, '#8a5f3c', 0, 0.23, 0, 0, 0, 0, 0.34), ...bush(1.05).map((p) => ({ ...p, y: p.y + 0.4 }))] },
+    { lit: [...crate(0.7, 0, 0, 0, 0.2), ...many(7, (i) => ball(0.13, ['#e2703a', '#d9a441'][i % 2], Math.cos(i) * 0.2, 0.76, Math.sin(i) * 0.2))] },
   ],
   top: [
     { w: 2, lit: [box(0.12, 1, 0.12, '#17182b', -1.1, 0.5, 0), box(0.12, 1, 0.12, '#17182b', 1.1, 0.5, 0), box(3, 1.2, 0.16, '#20223a', 0, 1.5, 0)], glow: [-1, 1].flatMap((s) => [box(2.7, 0.06, 0.02, NEON[2], 0, 1.98, s * 0.1), box(2.7, 0.06, 0.02, NEON[2], 0, 1.02, s * 0.1), part(new CircleGeometry(0.3, 20), NEON[0], -0.8, 1.5, s * 0.1, 0, s < 0 ? PI : 0), box(1.2, 0.12, 0.02, NEON[1], 0.45, 1.62, s * 0.1), box(0.8, 0.12, 0.02, NEON[1], 0.25, 1.36, s * 0.1)]) },
@@ -433,7 +434,7 @@ export class Scenery {
     if (this.built[id]) return this.built[id];
     const out = {};
     for (const [slot, list] of Object.entries(KITS[id]())) {
-      out[slot] = list.map((p) => ({ w: p.w, r: p.r, light: p.light, lit: p.lit && merge(p.lit), glow: p.glow && merge(p.glow) }));
+      out[slot] = list.map((p) => ({ w: p.w, light: p.light, lit: p.lit && merge(p.lit), glow: p.glow && merge(p.glow) }));
     }
     const th = THEMES[id], a = new THREE.Color(th.far).lerp(new THREE.Color(th.dusk), 0.32), b = a.clone().multiplyScalar(0.8);
     out.landmarks = LANDMARKS[id](a, b).map((p) => merge(p, true));
@@ -456,18 +457,28 @@ export class Scenery {
     this.group.scale.y = Math.max(0.02, k);
   }
 
-  /** Returns the solid corner props per tile: Map(tile index -> [{ x, y, r }]) in tiles. */
-  build(id, g, rng, reach) {
+  /** plan: the arches and corner props chosen by planProps (props.js); the rest is decoration placed here. */
+  build(id, g, rng, reach, plan) {
     this.clear();
-    const kit = this.kit(id), put = new Map(), pools = [], solids = new Map();
+    const kit = this.kit(id), put = new Map(), pools = [];
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const place = (p, x, y, z, yaw, s = 1) => {
       if (!put.has(p)) put.set(p, []);
       put.get(p).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(s, s, s)));
     };
     const light = (p, x, z) => { if (p.light) pools.push([x, z, p.light[1], p.light[0]]); };
-    const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    const arches = [];
+    const arched = new Set();
+    for (const a of plan.arches) {
+      const p = kit.arch[a.k], cx = (a.x + 0.5) * T, cz = (a.y + 0.5) * T;
+      place(p, cx, 0, cz, a.ns ? PI / 2 : 0);
+      light(p, cx, cz);
+      arched.add(a.y * g.w + a.x);
+    }
+    for (const c of plan.corners) {
+      const p = kit.corner[c.k];
+      place(p, c.px * T, 0, c.py * T, c.yaw);
+      light(p, c.px * T - c.sx * 0.6, c.py * T - c.sy * 0.6);
+    }
 
     for (let y = 1; y < g.h - 1; y++) {
       for (let x = 1; x < g.w - 1; x++) {
@@ -476,34 +487,11 @@ export class Scenery {
           if (!g.void[y * g.w + x] && rng.next() < 0.3) place(weighted(kit.top, rng), cx, H, cz, (rng.int(4) * PI) / 2);
           continue;
         }
-        const wall = DIR.map(([dx, dy]) => g.isWall(x + dx, y + dy));
-        // Over a corridor: walls on two opposite sides, open along the other axis, not too close to the last one.
-        const ns = wall[1] && wall[3] && !wall[0] && !wall[2], ew = wall[0] && wall[2] && !wall[1] && !wall[3];
-        let arch = false;
-        if ((ns || ew) && rng.next() < 0.22 && !arches.some((a) => Math.hypot(a[0] - x, a[1] - y) < 3)) {
-          const p = weighted(kit.arch, rng);
-          place(p, cx, 0, cz, ns ? PI / 2 : 0);
-          light(p, cx, cz);
-          arches.push([x, y]);
-          arch = true;
-        }
-        // On the walls.
-        if (!arch) for (let d = 0; d < 4; d++) {
-          if (!wall[d] || rng.next() > 0.5) continue;
-          const p = weighted(kit.face, rng), [dx, dy] = DIR[d];
+        if (!arched.has(y * g.w + x)) for (const [dx, dy] of DIR4) { // on the walls
+          if (!g.isWall(x + dx, y + dy) || rng.next() > 0.5) continue;
+          const p = weighted(kit.face, rng);
           place(p, cx + (dx * T) / 2, 0, cz + (dy * T) / 2, Math.atan2(-dx, -dy));
           light(p, cx + dx * (T / 2 - 0.9), cz + dy * (T / 2 - 0.9));
-        }
-        // In corners between two walls.
-        for (let d = 0; d < 4 && !arch; d++) {
-          const e = (d + 1) % 4;
-          if (!wall[d] || !wall[e] || rng.next() > 0.42) continue;
-          const p = weighted(kit.corner, rng), sx = DIR[d][0] + DIR[e][0], sy = DIR[d][1] + DIR[e][1], off = T / 2 - 0.58;
-          place(p, cx + sx * off, 0, cz + sy * off, rng.next() < 0.5 ? Math.atan2(-DIR[d][0], -DIR[d][1]) : Math.atan2(-DIR[e][0], -DIR[e][1]));
-          light(p, cx + sx * (off - 0.6), cz + sy * (off - 0.6));
-          const i = y * g.w + x;
-          if (!solids.has(i)) solids.set(i, []);
-          solids.get(i).push({ x: x + 0.5 + (sx * off) / T, y: y + 0.5 + (sy * off) / T, r: p.r / T });
         }
         if (rng.next() < 0.5) place(weighted(kit.ground, rng), cx + (rng.next() - 0.5) * 1.6, 0, cz + (rng.next() - 0.5) * 1.6, id === 'ruins' ? rng.next() * 6 : (rng.int(4) * PI) / 2);
       }
@@ -543,6 +531,5 @@ export class Scenery {
       ringOf.push(new THREE.Matrix4().compose(new THREE.Vector3(mid + Math.sin(a) * d, 0, mid + Math.cos(a) * d), q.setFromAxisAngle(up, a), new THREE.Vector3(id === 'ruins' ? s * 1.7 : s, h, s)));
     }
     add(kit.hill, this.far, ringOf, false);
-    return solids;
   }
 }

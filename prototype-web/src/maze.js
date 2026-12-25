@@ -307,3 +307,12 @@ export function pickCollapse(g, cx, cy, ratio, falloff, rng) {
   walls.sort((a, b) => b.key - a.key);
   return walls.slice(0, Math.round(walls.length * ratio)).sort((a, b) => a.d - b.d);
 }
+
+/** Grid as text and back, to send a maze without its seed (the seed would give away where the weapon is). */
+export const gridText = (g) => g.t.join('');
+export function gridFromText(shape, text) {
+  const g = shapedGrid(shape);
+  if (text.length !== g.t.length) throw new Error('maze size');
+  for (let i = 0; i < text.length; i++) g.t[i] = text[i] === '0' ? 0 : 1;
+  return g;
+}

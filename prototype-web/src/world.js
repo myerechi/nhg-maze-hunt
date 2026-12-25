@@ -5,6 +5,7 @@ import { WEAPON_IDS } from './weapons.js';
 import { SKILLS, SKILL_IDS, OBJ } from './skills.js';
 import { tracedEdge, outline } from './shapes.js';
 import { THEMES } from './themes.js';
+import { yawFromTheta, thetaFromYaw } from './movement.js';
 import { Scenery, themeTextures, tintSky } from './scenery.js';
 import { wallTexture, floorTexture, floorShade, buildSky, buildFigure, buildHand, flashTexture, Particles } from './look.js';
 
@@ -25,8 +26,7 @@ const PAL = {
 };
 
 // Logic angle theta (x east, y south) <-> camera yaw (Three.js, -z forward).
-export const yawFromTheta = (th) => Math.atan2(-Math.cos(th), -Math.sin(th));
-export const thetaFromYaw = (yw) => Math.atan2(-Math.cos(yw), -Math.sin(yw));
+export { yawFromTheta, thetaFromYaw };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -275,6 +275,9 @@ export class World {
   }
 
   createPlayers(players) {
+    for (const v of this.pv) this.scene.remove(v.root);
+    const mine = players.find((p) => p.human);
+    if (mine) this.gunScene.traverse((m) => { if (m.name === 'sleeve') m.material.color.set(mine.color); });
     for (const p of players) {
       const root = new THREE.Group(), pivot = new THREE.Group();
       root.add(pivot);
@@ -707,13 +710,13 @@ export class World {
 
   /* ---------- effects ---------- */
 
-  startCollapse(list, cx, cy, grid, themeId, rng) {
+  startCollapse(list, cx, cy, grid, themeId, rng, plan) {
     this.theme = THEMES[themeId];
     const tex = themeTextures(themeId);
     this.wallMap2.value = tex.wall;
     this.floorMap2.value = tex.floor;
     tintSky(this.sky, this.theme);
-    grid.solids = this.scenery.build(themeId, grid, rng, this.reach);
+    this.scenery.build(themeId, grid, rng, this.reach, plan);
     this.atmosK = -1;
     this.debrisGrid = grid;
     this.shake(1);
@@ -992,6 +995,7 @@ export class World {
       const v = this.pv[p.id];
       v.root.position.set(p.x * T, 0, p.y * T);
       v.root.rotation.y = yawFromTheta(p.theta);
+      v.root.visible = !p.hidden;
       this.poseFigure(v, p, dt, game);
       if (v.dead && v.fall < 1) {
         v.fall = Math.min(1, v.fall + dt * 2.4);
@@ -1004,7 +1008,7 @@ export class World {
     }
     // Red glow around the hunter so runners can spot them; not needed when you are the hunter yourself.
     const hunter = this.hunterId >= 0 ? game.players[this.hunterId] : null;
-    this.hunterLight.intensity = hunter && hunter.alive && !hunter.human && game.state !== 'phase1' ? 22 : 0;
+    this.hunterLight.intensity = hunter && hunter.alive && !hunter.hidden && !hunter.human && game.state !== 'phase1' ? 22 : 0;
     if (hunter) this.hunterLight.position.set(hunter.x * T, 2.6, hunter.y * T);
     const me = game.human;
     const armed = !game.axe || game.axe.state === 'hand';

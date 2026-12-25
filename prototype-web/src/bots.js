@@ -4,11 +4,11 @@ import { OBJ } from './skills.js';
 import { DIRS, N8, bfs4, canStep8, dijkstra8, distFrom8 } from './maze.js';
 import { castRay, canSee, hasLOS } from './vision.js';
 import { moveFree, turnToward, angleDiff } from './movement.js';
-import { settings, DIFFS } from './settings.js';
+import { DIFFS } from './settings.js';
 
 const HALF = (CFG.VIEW_ANGLE * Math.PI) / 360;
 const ORB_PULL = 8; // tiles of safety a runner bot gives up to reach an orb
-const diff = () => DIFFS[settings.diff];
+const diff = (game) => DIFFS[game.diff];
 const tileIdx = (g, p) => Math.floor(p.y) * g.w + Math.floor(p.x);
 
 /* ---------------- Phase 1: search the maze ---------------- */
@@ -179,7 +179,7 @@ function botSkill(bot, game, dt) {
     trap: d < 5,
     shield: d < 2 || (exposed && d < 9),
   }[bot.skill];
-  if (!now) { ai.useT = (0.25 + Math.random() * 0.5) * diff().skill; return; }
+  if (!now) { ai.useT = (0.25 + Math.random() * 0.5) * diff(game).skill; return; }
   ai.useT -= dt;
   if (ai.useT <= 0) game.useSkill(bot);
 }
@@ -224,7 +224,7 @@ export function botRunner(bot, game, dt) {
     ai.wp = nextWaypoint(bot, g, fleeField(bot, game), (x, y) => crowd(bot, game, x, y));
   }
   if (bot.skill) botSkill(bot, game, dt);
-  steer(bot, ai.wp, game.runnerSpeed(bot) * diff().runner, g, dt, true);
+  steer(bot, ai.wp, game.runnerSpeed(bot) * diff(game).runner, g, dt, true);
 }
 
 /**
@@ -269,7 +269,7 @@ export function botHunter(bot, game, dt) {
       ai.wp = null;
       ai.chase = distFrom8(g, Math.floor(axe.x), Math.floor(axe.y));
     }
-    follow(bot, ai, g, dt, axe, game.hunterSpeed() * diff().hunter);
+    follow(bot, ai, g, dt, axe, game.hunterSpeed() * diff(game).hunter);
     return;
   }
   if (ai.fetch) { ai.fetch = false; ai.retarget = 0; ai.aimAt = null; }
@@ -292,7 +292,7 @@ export function botHunter(bot, game, dt) {
   if (vis) {
     if (ai.aimAt !== vis) {
       ai.aimAt = vis;
-      ai.react = (CFG.BOT_REACT[0] + Math.random() * (CFG.BOT_REACT[1] - CFG.BOT_REACT[0])) * diff().react;
+      ai.react = (CFG.BOT_REACT[0] + Math.random() * (CFG.BOT_REACT[1] - CFG.BOT_REACT[0])) * diff(game).react;
     }
     ai.react -= dt;
     // Lead a moving target when throwing.
@@ -305,7 +305,7 @@ export function botHunter(bot, game, dt) {
       if (w.kind === 'gun') game.attack(bot, 0, vis);
       else {
         const keep = bot.theta;
-        bot.theta = want + gauss() * CFG.BOT_AIM_ERR * diff().err;
+        bot.theta = want + gauss() * CFG.BOT_AIM_ERR * diff(game).err;
         game.attack(bot, w.kind === 'throw' ? throwPitch(w, vd) : 0);
         bot.theta = keep;
       }
@@ -313,7 +313,7 @@ export function botHunter(bot, game, dt) {
   } else ai.aimAt = null;
   if (frozen) return;
 
-  const speed = game.hunterSpeed() * diff().hunter * (vis ? w.aimSlow : 1);
+  const speed = game.hunterSpeed() * diff(game).hunter * (vis ? w.aimSlow : 1);
   follow(bot, ai, g, dt, vis && vis === ai.target && vd < 1.5 ? vis : null, speed, !vis);
 }
 

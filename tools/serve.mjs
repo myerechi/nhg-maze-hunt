@@ -1,11 +1,16 @@
-// Tiny static file server for local development (no dependencies).
-// Usage: node tools/serve.mjs <folder> [port]
+// Local server without dependencies: serves the game's files and runs its online rooms.
+// Usage: node tools/serve.mjs <folder> [port] [--lan]
+// --lan also lets other devices in the same network connect; without it only this PC can.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { addRooms } from '../server/sockets.mjs';
 
-const root = resolve(process.argv[2] ?? '.');
-const port = Number(process.argv[3] ?? process.env.PORT ?? 5173);
+const lan = process.argv.includes('--lan');
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const root = resolve(args[0] ?? '.');
+const port = Number(args[1] ?? process.env.PORT ?? 5173);
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -19,9 +24,13 @@ const TYPES = {
   '.mp3': 'audio/mpeg',
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   try {
     let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (path === '/online') { // tells the page that this server has online rooms
+      res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' }).end('{"rooms":true}');
+      return;
+    }
     if (path.endsWith('/')) path += 'index.html';
     const file = normalize(join(root, path));
     if (file !== root && !file.startsWith(root + sep)) {
@@ -37,6 +46,9 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('not found');
   }
-}).listen(port, '127.0.0.1', () => {
+});
+addRooms(server);
+server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`Serving ${root} at http://127.0.0.1:${port}`);
+  if (lan) for (const a of Object.values(networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`Same network: http://${a.address}:${port}`);
 });

@@ -3,6 +3,10 @@ import { DIRS } from './maze.js';
 
 const C_EPS = 1e-4;
 
+/** The rules use theta (0 = east, clockwise on the map), three.js cameras use yaw. */
+export const yawFromTheta = (th) => Math.atan2(-Math.cos(th), -Math.sin(th));
+export const thetaFromYaw = (yw) => Math.atan2(-Math.cos(yw), -Math.sin(yw));
+
 export function angleDiff(a, b) {
   const d = b - a;
   return Math.atan2(Math.sin(d), Math.cos(d));

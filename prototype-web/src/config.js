@@ -36,7 +36,6 @@ export const CFG = {
   BOT_AIM_ERR: 0.05,       // rad, spread of a bot hunter's aim (shotgun, axe)
   BOT_TURN: 7,             // rad/s
   // Match
-  ROUNDS: 5,
   RESULTS_TIME: 6,
   SCORE_KILL: 100,
   SCORE_ACE: 100,

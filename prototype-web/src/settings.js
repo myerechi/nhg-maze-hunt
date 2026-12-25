@@ -2,7 +2,7 @@
 import { SHAPES } from './shapes.js';
 
 const KEY = 'nhg-settings';
-const DEFAULTS = { sfx: 0.8, music: 0.5, sens: 1, diff: 'normal', rounds: 5, mode: 'mix', shape: 'mix' };
+const DEFAULTS = { sfx: 0.8, music: 0.5, sens: 1, diff: 'normal', rounds: 5, mode: 'mix', shape: 'mix', name: '' };
 
 export const DIFFS = {
   // react/err: how slowly and sloppily bot hunters attack; hunter/runner: bot speed; skill: bot delay before using a skill
@@ -21,6 +21,7 @@ if (typeof window !== 'undefined') {
     if (Object.hasOwn(DIFFS, saved.diff)) settings.diff = saved.diff;
     if (ROUND_CHOICES.includes(saved.rounds)) settings.rounds = saved.rounds;
     if (typeof saved.mode === 'string') settings.mode = saved.mode;
+    if (typeof saved.name === 'string') settings.name = saved.name.slice(0, 20);
     if (Object.hasOwn(SHAPES, saved.shape)) settings.shape = saved.shape;
   } catch { /* storage blocked or damaged: defaults */ }
 }

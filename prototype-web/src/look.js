@@ -160,6 +160,7 @@ export function buildHand(color, x, y, z, side = 1) {
   const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.7 }));
   glove.scale.set(0.95, 1.05, 1.2);
   const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.055, to.length(), 16), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
+  sleeve.name = 'sleeve'; // takes the player's colour, see World.createPlayers
   sleeve.position.copy(to).multiplyScalar(0.55);
   sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), to.clone().normalize());
   g.add(glove, sleeve);

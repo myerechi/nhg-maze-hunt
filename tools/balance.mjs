@@ -6,42 +6,31 @@
 //   bot    - the game's bot hunter
 //   low/mid/high - a scripted stand-in for a human hunter, using the player's attack code with
 //                  reaction time, limited turn speed and aim error (it is NOT a real player).
-import { register } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-
-// world.js imports three.js from a CDN import map; the simulation never draws, so an empty module will do.
-const STUB = 'data:text/javascript,export default 0';
-register('data:text/javascript,' + encodeURIComponent(
-  `export async function resolve(s, c, n) { return s === 'three' ? { url: ${JSON.stringify(STUB)}, shortCircuit: true } : n(s, c); }`));
 
 const src = new URL('../prototype-web/src/', import.meta.url);
 const { CFG } = await import(new URL('config.js', src));
 const { WEAPONS, WEAPON_IDS, derive } = await import(new URL('weapons.js', src));
-const { Game } = await import(new URL('game.js', src));
-const { settings } = await import(new URL('settings.js', src));
-if (process.env.SHAPE) settings.shape = process.env.SHAPE; // e.g. SHAPE=ring, default: a random shape every round
+const { Rules } = await import(new URL('rules.js', src));
 const { distFrom8, N8, canStep8 } = await import(new URL('maze.js', src));
 const { hasLOS } = await import(new URL('vision.js', src));
 const { throwPitch, track } = await import(new URL('bots.js', src));
-const { yawFromTheta } = await import(new URL('world.js', src));
 
-const stub = (extra = {}) => new Proxy(extra, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) });
 const SKILL = { low: { err: 0.055, react: 0.5 }, mid: { err: 0.03, react: 0.35 }, high: { err: 0.015, react: 0.25 } };
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const DT = 1 / 30;
 
 /** Scripted hunter: sets the view and "presses" keys the way a player would. */
-function driver(game, keys, skill) {
+function driver(game, me, skill) {
   const mem = {};
   let field = null, target = null, plan = 0, seen = null, react = 0, err = 0, errP = 0, hot = 0;
+  /** Returns [forward, right, attack]. */
   return () => {
-    const me = game.human, g = game.grid, w = game.weapon;
-    keys.clear();
-    game.input.fire = false;
+    const g = game.grid, w = game.weapon, keys = [0, 0, false];
     const runners = game.runnersAlive();
-    if (!runners.length) return;
+    if (!runners.length) return keys;
     const fetch = game.axe && game.axe.state !== 'hand';
     const k = Math.exp(-DT / 0.25);
     err = err * k + gauss() * skill.err * Math.sqrt(1 - k * k);
@@ -85,44 +74,38 @@ function driver(game, keys, skill) {
     } else seen = null;
     const d = wrap(look - me.theta), step = 7 * DT;
     me.theta += Math.max(-step, Math.min(step, d));
-    me.yaw = yawFromTheta(me.theta);
     const rel = wrap(walk - me.theta), f = Math.cos(rel), s = Math.sin(rel);
     if (Math.hypot(go.x - me.x, go.y - me.y) > 0.05) {
-      if (f > 0.38) keys.add('KeyW');
-      if (f < -0.38) keys.add('KeyS');
-      if (s > 0.38) keys.add('KeyD');
-      if (s < -0.38) keys.add('KeyA');
+      if (Math.abs(f) > 0.38) keys[0] = Math.sign(f);
+      if (Math.abs(s) > 0.38) keys[1] = Math.sign(s);
     }
     // When to attack.
-    if (!vis || react > 0 || !game.canAttack()) { hot = 0; return; }
+    if (!vis || react > 0 || !game.canAttack()) { hot = 0; return keys; }
     if (w.kind === 'melee' || w.kind === 'blast') {
       const on = w.kind === 'melee' ? !!game.meleeTarget(me) : game.blastTargets(me, 0).length > 0;
       hot = on ? hot + DT : 0; // the crosshair turned red: react to it
-      game.input.fire = hot >= 0.12 + skill.react * 0.2;
-    } else game.input.fire = vd <= w.reach && Math.abs(d) < 0.04;
+      keys[2] = hot >= 0.12 + skill.react * 0.2;
+    } else keys[2] = vd <= w.reach && Math.abs(d) < 0.04;
+    return keys;
   };
 }
 
 function playRound(weapon, hunterKind) {
-  const keys = new Set();
-  const input = { fire: false, key: (c) => keys.has(c), consumeMouse: () => [0, 0], waiting: () => false, needsClick: () => false, p1Dir: () => -1 };
-  input.consumeFire = () => { const f = input.fire; input.fire = false; return f; };
-  const game = new Game(stub(), stub(), stub(input), stub(), {});
-  const all = game.players, ghost = { ...all[0], x: 1.5, y: 1.5, alive: false, human: true };
-  all[0].human = false;
-  game.human = ghost;
-  game.bots = all;
-  game.mode = weapon;
-  game.startMatch(null);
-  game.bots = all;
-  let guard = 0, drive = null;
-  while ((game.state === 'ready' || game.state === 'phase1') && guard++ < 3000) game.frame(DT);
+  const game = new Rules(), all = game.players;
+  game.shapeMode = process.env.SHAPE || 'mix'; // e.g. SHAPE=ring, default: a random shape every round
+  game.deck = [weapon];
+  game.nextRound();
+  let guard = 0;
+  while ((game.state === 'ready' || game.state === 'phase1') && guard++ < 3000) game.update(DT);
   const h = game.hunter;
   if (hunterKind !== 'bot') {
     h.human = true;
-    game.human = h;
-    game.bots = all.filter((p) => p !== h);
-    drive = driver(game, keys, SKILL[hunterKind]);
+    const drive = driver(game, h, SKILL[hunterKind]);
+    game.drivePeople = () => {
+      const [f, s, fire] = drive();
+      game.walk2(h, f, s, DT);
+      if (fire) game.act(h);
+    };
   }
   let first = null, attacks = 0;
   const orig = game.attack.bind(game);
@@ -131,8 +114,7 @@ function playRound(weapon, hunterKind) {
   const use = game.useSkill.bind(game);
   game.useSkill = (p) => { if (p.skill) skills++; use(p); };
   while (game.state !== 'results' && guard++ < 6000) {
-    if (drive && game.state === 'phase2') drive();
-    game.frame(DT);
+    game.update(DT);
     if (first === null && h.kills) first = game.t;
   }
   if (game.state !== 'results') throw new Error('round did not finish');

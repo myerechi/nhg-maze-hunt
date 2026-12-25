@@ -484,7 +484,7 @@ export class OnlineGame extends Game {
       round: `라운드 ${this.round}/${this.rounds} · 게임은 계속 진행 중`,
       onResume: () => this.unpause(),
       onQuit: () => this.leave(),
-      onChange: () => this.sfx.volumes(),
+      onChange: (id) => this.volumeChanged(id),
     });
   }
 

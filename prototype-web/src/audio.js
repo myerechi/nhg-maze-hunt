@@ -29,6 +29,10 @@ export class Sfx {
     this.step16 = 0;
     this.nextAt = 0;
     this.beatAt = 0;
+    // The system may stop the sound at any time (sleep, headphones unplugged): the next click brings it back.
+    const wake = () => { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); };
+    addEventListener('pointerdown', wake);
+    addEventListener('keydown', wake);
   }
 
   init() {
@@ -94,10 +98,11 @@ export class Sfx {
     this.musicBus.gain.setTargetAtTime(settings.music * 0.6, t, 0.03);
   }
 
-  toggle() {
-    this.muted = !this.muted;
+  toggle(muted = !this.muted) {
+    this.muted = muted;
     this.volumes();
-    return this.muted;
+    document.getElementById('muted').hidden = !muted; // stays on screen as long as the sound is off
+    return muted;
   }
 
   pause(on) {

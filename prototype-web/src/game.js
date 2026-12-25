@@ -66,6 +66,11 @@ export class Game extends Rules {
     this.hud.banner(muted ? '소리 끔' : '소리 켬', '', 800);
   }
 
+  /** Moving a volume slider also ends a mute: whoever does that wants to hear something. */
+  volumeChanged(id) {
+    if (id !== 'sens') this.sfx.toggle(false);
+  }
+
   emit(type, d) { this[`on_${type}`]?.(d); }
 
   /** Match progress kept across page reloads by the artifact viewer. */
@@ -89,7 +94,7 @@ export class Game extends Rules {
       noLock: this.input.refused,
       mode: this.mode,
       onMode: (m) => { this.mode = settings.mode = m; saveSettings(); this.sfx.click(); },
-      onChange: () => this.sfx.volumes(),
+      onChange: (id) => this.volumeChanged(id),
       onPick: () => this.sfx.click(),
       shape: settings.shape,
       onShape: (id) => { settings.shape = this.shapeMode = id; saveSettings(); this.sfx.click(); this.setupRound(); this.world.camMode = 'menu'; },
@@ -265,7 +270,7 @@ export class Game extends Rules {
         this.setupRound();
         this.showMenu(m);
       },
-      onChange: () => this.sfx.volumes(),
+      onChange: (id) => this.volumeChanged(id),
     });
   }
 

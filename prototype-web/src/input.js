@@ -8,6 +8,9 @@
 const DIR_KEYS = { KeyD: 0, ArrowRight: 0, KeyS: 1, ArrowDown: 1, KeyA: 2, ArrowLeft: 2, KeyW: 3, ArrowUp: 3 };
 const BLOCK = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 
+/** Typing a name must not press the game's keys: with a Korean layout M is ㅡ, and M mutes. */
+const typing = (e) => e.target instanceof HTMLInputElement && e.target.type === 'text';
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -29,7 +32,7 @@ export class Input {
 
     addEventListener('keydown', (e) => {
       if (BLOCK.has(e.code) && !(e.target instanceof HTMLElement && e.target.closest('#overlay'))) e.preventDefault();
-      if (e.repeat) return;
+      if (e.repeat || typing(e)) return;
       this.down.add(e.code);
       if (e.code in DIR_KEYS) {
         this.dirStack = this.dirStack.filter((c) => c !== e.code);

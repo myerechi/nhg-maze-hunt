@@ -243,7 +243,7 @@ export class Hud {
         settings[k] = el.value / 100;
         $(`${k}Out`).textContent = el.value;
         saveSettings();
-        onChange();
+        onChange(k);
       };
     }
   }

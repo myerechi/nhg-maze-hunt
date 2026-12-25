@@ -15,7 +15,12 @@ export const OBJ = {
   ORB_RESPAWN: 2,           // s until a taken orb is replaced somewhere else
   PICK_R: 1.5 / CFG.TILE,
   PORTAL_R: 1.3 / CFG.TILE,
-  PORTAL_CD: 8,             // s before the same runner can use a portal again
+  // Price of a portal trip: the exit shows on the hunter's map at once, the runner stumbles out slowly,
+  // and the pair stays shut for everybody for a while.
+  PORTAL_CD: 14,            // s both portals stay closed after a trip
+  PORTAL_SLOW: 0.5, PORTAL_SLOW_T: 2.5, // speed factor and duration after coming out
+  PORTAL_GAP: 9,            // tiles between the two portals
+  PORTAL_COST: 6,           // how much bots dislike that price (tiles)
   PORTAL_COLOR: 0x00a884,
   PORTAL_CSS: '#00a884',
 };

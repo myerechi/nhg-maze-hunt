@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { WEAPON_IDS } from './weapons.js';
 import { SKILLS, SKILL_IDS, OBJ } from './skills.js';
+import { tracedEdge, outline } from './shapes.js';
+import { THEMES } from './themes.js';
+import { Scenery, themeTextures, tintSky } from './scenery.js';
 import { wallTexture, floorTexture, floorShade, buildSky, buildFigure, buildHand, flashTexture, Particles } from './look.js';
 
 const T = CFG.TILE;
 const K = T / 2.4; // map markers were sized for 2.4 m tiles; keep them the same size on the map
 const D2R = Math.PI / 180;
 export const CONE_RAYS = 61;
-import { tracedEdge, outline } from './shapes.js';
 
 const PAL = {
   sky: 0xdcdedd,
@@ -30,12 +32,23 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const angLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+/** Blend a second texture over a Lambert material's map: the plan view turns into a real place. */
+function blendMap(mat, uniforms) {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D map2;\nuniform float mixK;\nuniform vec3 gain;')
+      .replace('#include <map_fragment>', 'diffuseColor *= mix(texture2D(map, vMapUv), vec4(texture2D(map2, vMapUv).rgb * gain, 1.0), mixK);');
+  };
+  return mat;
+}
+
 function wallGeometry() {
   const g = new THREE.BoxGeometry(T, CFG.WALL_H, T);
   g.translate(0, CFG.WALL_H / 2, 0);
   const pos = g.attributes.position, nor = g.attributes.normal;
   const col = new Float32Array(pos.count * 3);
-  const top = new THREE.Color(PAL.wallTop), side = new THREE.Color(PAL.wallSide);
+  const top = new THREE.Color(0xffffff), side = new THREE.Color(PAL.wallSide); // the top's colour comes from its material
   for (let i = 0; i < pos.count; i++) {
     const ny = nor.getY(i);
     const c = ny > 0.5 ? top : side;
@@ -145,7 +158,15 @@ export class World {
     this.fx = new THREE.Group();
     this.scene.add(this.maze, this.fx);
     this.wallGeo = wallGeometry();
-    const side = new THREE.MeshLambertMaterial({ vertexColors: true, map: wallTexture() }), top = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const g = new THREE.Color(PAL.wallSide);
+    this.mixK = { value: 0 };
+    this.wallMap2 = { value: null };
+    this.floorMap2 = { value: null };
+    const side = blendMap(new THREE.MeshLambertMaterial({ vertexColors: true, map: wallTexture() }), { map2: this.wallMap2, mixK: this.mixK, gain: { value: new THREE.Vector3(1 / g.r, 1 / g.g, 1 / g.b) } });
+    const top = (this.topMat = new THREE.MeshLambertMaterial({ vertexColors: true, color: PAL.wallTop }));
+    this.theme = THEMES.ruins;
+    this.scenery = new Scenery();
+    this.scene.add(this.scenery.group);
     this.wallMat = [side, side, top, side, side, side];
     this.dust = new Particles(900, 3.4, true);
     this.sparks = new Particles(500, 0.13, false);
@@ -211,13 +232,17 @@ export class World {
     this.box = { W, H, hw: half(0), hh: half(1) };
     const floorGeo = new THREE.ShapeGeometry(shape), fp = floorGeo.attributes.position, uv = floorGeo.attributes.uv;
     for (let i = 0; i < fp.count; i++) uv.setXY(i, fp.getX(i) / W, 1 + fp.getY(i) / H);
-    const floor = new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ map: floorTexture(g.w, g.h), aoMap: floorShade(g) }));
+    const floor = new THREE.Mesh(floorGeo, blendMap(new THREE.MeshLambertMaterial({ map: floorTexture(g.w, g.h), aoMap: floorShade(g) }), { map2: this.floorMap2, mixK: this.mixK, gain: { value: new THREE.Vector3(1, 1, 1) } }));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.floor = floor;
     const ringShape = shape.clone();
     ringShape.holes.push(new THREE.Path(path(edge)));
     const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(ringShape, { depth: CFG.WALL_H, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: PAL.wallTop }));
+    this.rimMat = rim.material;
+    this.scenery.clear();
+    this.atmosK = -1;
+    this.reach = Math.max(half(0), half(1));
     rim.rotation.x = -Math.PI / 2;
     rim.castShadow = true;
     let count = 0;
@@ -427,7 +452,13 @@ export class World {
       gate.position.y = 1.35;
       node.add(gate);
       disc(new THREE.CircleGeometry(1.3, 36), glow(OBJ.PORTAL_COLOR, 0.35), 0.05);
-      update = (dt) => { gate.rotation.y += dt * 0.9; film.material.opacity = 0.3 + 0.12 * Math.sin(this.time * 4); };
+      update = (dt) => {
+        const shut = this.portalsShut; // closed after a trip: grey, still and without the film
+        ring.material.color.set(shut ? 0x8a8d93 : OBJ.PORTAL_COLOR);
+        film.visible = !shut;
+        if (!shut) gate.rotation.y += dt * 0.9;
+        film.material.opacity = 0.3 + 0.12 * Math.sin(this.time * 4);
+      };
     } else if (type === 'smoke') {
       const puffs = [], R = o.r * T;
       for (let i = 0; i < 16; i++) {
@@ -473,6 +504,7 @@ export class World {
         this.objs.get(o).update(dt);
       }
     };
+    this.portalsShut = objects.portalCD > 0;
     show('orbs', objects.orbs);
     show('portals', objects.portals);
     show('smoke', objects.smokes);
@@ -585,15 +617,21 @@ export class World {
     this.atmosK = k;
     const f = this.scene.fog;
     if (k <= 0) { f.near = 1e4; f.far = 2e4; } else { f.near = lerp(300, 10, k); f.far = lerp(500, 95, k); }
-    f.color.set(PAL.sky).lerp(this._c1 ??= new THREE.Color(PAL.dusk), k);
+    const th = this.theme, mix = (c, a, b) => c.set(a).lerp((this._c1 ??= new THREE.Color()).set(b), k);
+    mix(f.color, PAL.sky, th.dusk);
+    if (k > 0) f.far = lerp(500, th.fog, k);
+    this.mixK.value = k;
+    mix(this.topMat.color, PAL.wallTop, th.top);
+    if (this.rimMat) mix(this.rimMat.color, PAL.wallTop, th.top);
+    this.scenery.show(k);
     this.scene.background.copy(f.color);
     this.sky.visible = k > 0.02;
     this.sky.material.opacity = k;
-    this.hemi.color.set(0xffffff).lerp(this._c2 ??= new THREE.Color(0xdbe8f2), k);
-    this.hemi.groundColor.set(0x8a8f96).lerp(this._c3 ??= new THREE.Color(0xa08f78), k);
-    this.sun.color.set(0xffffff).lerp(this._c4 ??= new THREE.Color(0xffd9a3), k);
-    this.hemi.intensity = lerp(2.0, 1.7, k);
-    this.sun.intensity = lerp(2.4, 2.9, k);
+    mix(this.hemi.color, 0xffffff, th.hemi[0]);
+    mix(this.hemi.groundColor, 0x8a8f96, th.hemi[1]);
+    mix(this.sun.color, 0xffffff, th.sun[0]);
+    this.hemi.intensity = lerp(2.0, th.hemi[2], k);
+    this.sun.intensity = lerp(2.4, th.sun[1], k);
     this.setMarkerAlpha(clamp(1 - k * 1.6, 0, 1));
   }
 
@@ -669,7 +707,14 @@ export class World {
 
   /* ---------- effects ---------- */
 
-  startCollapse(list, cx, cy, grid) {
+  startCollapse(list, cx, cy, grid, themeId, rng) {
+    this.theme = THEMES[themeId];
+    const tex = themeTextures(themeId);
+    this.wallMap2.value = tex.wall;
+    this.floorMap2.value = tex.floor;
+    tintSky(this.sky, this.theme);
+    grid.solids = this.scenery.build(themeId, grid, rng, this.reach);
+    this.atmosK = -1;
     this.debrisGrid = grid;
     this.shake(1);
     this.floor.material.aoMap.dispose();
@@ -726,7 +771,7 @@ export class World {
   spawnChunks(w, cx, cy) {
     const dx = w.x + 0.5 - cx, dy = w.y + 0.5 - cy, d = Math.hypot(dx, dy) || 1;
     const nx = dx / d, ny = dy / d, power = 2 + 11 * Math.exp(-d / 7);
-    const side = new THREE.Color(PAL.wallSide), top = new THREE.Color(PAL.wallTop), col = new THREE.Color();
+    const side = new THREE.Color(this.theme.chunk), top = new THREE.Color(this.theme.top), col = new THREE.Color();
     // 3 x 2 x 3 chunks per wall tile, each about half a metre to 0.9 m.
     const NX = 3, NY = 2, cw = T / NX, hs = CFG.WALL_H / NY;
     for (let ix = 0; ix < NX; ix++) {

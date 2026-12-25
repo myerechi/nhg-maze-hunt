@@ -1,5 +1,6 @@
 // Bot brains. Bots obey the same vision rules as the player in phase 1.
 import { CFG } from './config.js';
+import { OBJ } from './skills.js';
 import { DIRS, N8, bfs4, canStep8, dijkstra8, distFrom8 } from './maze.js';
 import { castRay, canSee, hasLOS } from './vision.js';
 import { moveFree, turnToward, angleDiff } from './movement.js';
@@ -154,14 +155,14 @@ export function analyze(game) {
 /** Safety field for one runner. Orbs pull runners with an empty hand; a ready portal is as safe as its other end. */
 function fleeField(bot, game) {
   const { init, flee } = game.ai2, g = game.grid, o = game.objects;
-  const wantsOrb = !bot.skill && o.orbs.length > 0, canPort = bot.portalCD <= 0 && o.portals.length === 2;
+  const wantsOrb = !bot.skill && o.orbs.length > 0, canPort = o.portalCD <= 0 && o.portals.length === 2;
   const key = (wantsOrb ? 1 : 0) + (canPort ? 2 : 0);
   if (!flee[key]) {
     const f = init.slice();
     if (canPort) {
       const [a, b] = o.portals.map((p) => tileIdx(g, p));
-      f[a] = Math.min(f[a], init[b] + 3);
-      f[b] = Math.min(f[b], init[a] + 3);
+      f[a] = Math.min(f[a], init[b] + OBJ.PORTAL_COST);
+      f[b] = Math.min(f[b], init[a] + OBJ.PORTAL_COST);
     }
     if (wantsOrb) for (const q of o.orbs) f[tileIdx(g, q)] -= ORB_PULL;
     flee[key] = dijkstra8(g, f);
@@ -231,11 +232,11 @@ export function botRunner(bot, game, dt) {
  * Returns the best spot to go to: { x, y, runner } (runner = null while searching). Keeps its notes in `mem`.
  */
 export function track(h, game, mem) {
-  const g = game.grid, know = (mem.know ??= new Map());
-  if (mem.ping !== game.pingN) { // a new ping replaces everything
-    mem.ping = game.pingN;
-    know.clear();
-    for (const p of game.pings) know.set(p.id, { x: p.x, y: p.y });
+  const g = game.grid, know = (mem.know ??= new Map()), used = (mem.used ??= new WeakSet());
+  for (const p of game.pings) { // every new mark on the map replaces what was known about that runner
+    if (used.has(p)) continue;
+    used.add(p);
+    know.set(p.id, { x: p.x, y: p.y });
   }
   let best = null, bd = Infinity;
   for (const r of game.runnersAlive()) {

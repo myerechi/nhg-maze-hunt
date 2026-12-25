@@ -75,6 +75,11 @@ export function moveFree(e, vx, vy, dt, g, r) {
     e.x += (vx * dt) / n;
     e.y += (vy * dt) / n;
     resolveCircle(e, g, r);
+    const solids = g.solids?.get(Math.floor(e.y) * g.w + Math.floor(e.x));
+    if (solids) for (const s of solids) {
+      const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1e-6, gap = r + s.r - d;
+      if (gap > 0) { e.x += (dx / d) * gap; e.y += (dy / d) * gap; }
+    }
     resolveCircle(e, g, r);
   }
 }

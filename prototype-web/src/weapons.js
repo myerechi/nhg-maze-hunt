@@ -19,7 +19,7 @@ export const WEAPONS = {
   knife: {
     id: 'knife', kind: 'melee', name: '칼', obj: '칼을',
     ammo: 0,                 // 0 = unlimited
-    speed: 1.33,
+    speed: 1.28,
     cd: 0.6,
     reachM: 2.2, arc: 40,    // half angle of the swing
     missSlow: 0.5, missT: 0.9, // after a miss: speed factor and duration
@@ -43,7 +43,7 @@ export const WEAPONS = {
   axe: {
     id: 'axe', kind: 'throw', name: '투척 도끼', obj: '투척 도끼를',
     ammo: 0,
-    speed: 1.2,
+    speed: 1.22,
     cd: 0.9,                 // also the wait after picking it up again
     reachM: 18,              // useful range (the axe drops with gravity)
     flySpeed: 24, gravity: 6, hitRM: 0.8, pickRM: 1.4,

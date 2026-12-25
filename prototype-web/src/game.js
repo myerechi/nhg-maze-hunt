@@ -3,6 +3,7 @@ import { CFG } from './config.js';
 import { makeRng } from './rng.js';
 import { DIRS, generateMaze, bfs4, distFrom8, pickLayout, pickCollapse } from './maze.js';
 import { SHAPES, RANDOM_SHAPES } from './shapes.js';
+import { THEMES, nextTheme } from './themes.js';
 import { castRay, canSee, conePoints, hasLOS } from './vision.js';
 import { moveOnRails, moveFree, turnToward, resolveCircle, angleDiff } from './movement.js';
 import { WEAPONS, makeDeck } from './weapons.js';
@@ -152,11 +153,11 @@ export class Game {
     this.itemField = bfs4(g, this.item.x, this.item.y);
     this.players.forEach((p, i) => {
       const s = spawns[i];
-      Object.assign(p, { x: s.x + 0.5, y: s.y + 0.5, dir: -1, alive: true, role: null, kills: 0, roundPts: 0, deathT: 0, pitch: 0, skill: null, dashT: 0, shieldT: 0, portalCD: 0, walked: 0, lx: null, wk: -1, wd: -1 });
+      Object.assign(p, { x: s.x + 0.5, y: s.y + 0.5, dir: -1, alive: true, role: null, kills: 0, roundPts: 0, deathT: 0, pitch: 0, skill: null, dashT: 0, shieldT: 0, dazeT: 0, walked: 0, lx: null, wk: -1, wd: -1 });
       p.theta = DIR_ANGLE[openDir(g, s.x, s.y)];
       if (!p.human) Bots.initBotPhase1(p, g);
     });
-    Object.assign(this, { hunter: null, grid2: null, ai2: null, hint: null, hintOn: false, revealed: false, tickAt: -1, heartT: 0, ammo: 0, axe: null, slowT: 0, trapped: false, endTimer: -1, endReason: '', pings: [], pingN: 0, pingT: 0, pingAge: 99, spec: null });
+    Object.assign(this, { hunter: null, grid2: null, ai2: null, hint: null, hintOn: false, revealed: false, tickAt: -1, heartT: 0, ammo: 0, axe: null, slowT: 0, trapped: false, endTimer: -1, endReason: '', pings: [], pingN: 0, pingT: 0, spec: null });
     this.clearObjects();
     this.world.buildMaze(g);
     this.world.resetRound();
@@ -379,7 +380,8 @@ export class Game {
     w.hideCone();
     w.hideHint();
     w.setHunter(p.id, this.weapon.id);
-    w.startCollapse(list, ix, iy, this.grid2);
+    this.theme = nextTheme(this.theme);
+    w.startCollapse(list, ix, iy, this.grid2, this.theme, makeRng(this.seed ^ 0x51ed27));
     w.startSwoop(this.human.x, this.human.y, this.human.theta);
     this.state = 'transition';
     this.t = 0;
@@ -426,7 +428,6 @@ export class Game {
       Bots.analyze(this);
     }
 
-    this.pingAge += dt;
     this.pingT -= dt;
     if (this.pingT <= 0 && this.endTimer < 0) this.ping();
     for (const p of this.players) { p.px = p.x; p.py = p.y; }
@@ -477,12 +478,13 @@ export class Game {
 
   /* ---------- what the hunter gets to know ---------- */
 
+  mark(p) { return { id: p.id, x: p.x, y: p.y, css: p.css, t: this.t }; }
+
   /** Marks every survivor's current position on the hunter's map. */
   ping() {
-    this.pings = this.runnersAlive().map((p) => ({ id: p.id, x: p.x, y: p.y, css: p.css }));
+    this.pings = this.runnersAlive().map((p) => this.mark(p));
     this.pingN++;
     this.pingT = CFG.PING_EVERY;
-    this.pingAge = 0;
     if (this.t === 0) return; // the start of the hunt needs no extra signal
     const me = this.human;
     if (me.role === 'hunter' || me.alive) this.sfx.ping();
@@ -542,9 +544,9 @@ export class Game {
 
   /* ---------- runner skills and objects ---------- */
 
-  runnerSpeed(p) { return CFG.P2_SPEED * (p.dashT > 0 ? SKILLS.dash.mult : 1); }
+  runnerSpeed(p) { return CFG.P2_SPEED * (p.dashT > 0 ? SKILLS.dash.mult : 1) * (p.dazeT > 0 ? OBJ.PORTAL_SLOW : 1); }
 
-  clearObjects() { this.objects = { orbs: [], portals: [], smokes: [], traps: [] }; }
+  clearObjects() { this.objects = { orbs: [], portals: [], smokes: [], traps: [], portalCD: 0 }; }
 
   /** Line of sight that smoke clouds block (people standing right next to each other still see each other). */
   sees(ax, ay, bx, by) {
@@ -576,9 +578,10 @@ export class Game {
     this.reach = distFrom8(this.grid, Math.floor(h.x), Math.floor(h.y));
     const a = this.freeSpot(6);
     let b = null;
-    for (let i = 0; i < 12; i++) {
+    const off = (p) => Math.abs(Math.hypot(p.x - a.x, p.y - a.y) - OBJ.PORTAL_GAP); // a short hop, not a trip across the map
+    for (let i = 0; i < 24; i++) {
       const c = this.freeSpot(6);
-      if (!b || Math.hypot(c.x - a.x, c.y - a.y) > Math.hypot(b.x - a.x, b.y - a.y)) b = c;
+      if (!b || off(c) < off(b)) b = c;
     }
     o.portals.push(a, b);
     // Every runner gets one orb a short run away, on the side away from the hunter.
@@ -622,10 +625,11 @@ export class Game {
       if (this.orbT <= 0) { this.orbT = OBJ.ORB_RESPAWN; this.spawnOrb(); }
     } else this.orbT = OBJ.ORB_RESPAWN;
 
+    o.portalCD = Math.max(0, o.portalCD - dt);
     for (const p of this.runnersAlive()) {
       p.dashT = Math.max(0, p.dashT - dt);
       p.shieldT = Math.max(0, p.shieldT - dt);
-      p.portalCD = Math.max(0, p.portalCD - dt);
+      p.dazeT = Math.max(0, p.dazeT - dt);
       if (!p.skill) {
         const i = o.orbs.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < OBJ.PICK_R);
         if (i >= 0) {
@@ -634,7 +638,7 @@ export class Game {
           if (p === me) this.sfx.orb();
         }
       }
-      if (p.portalCD <= 0) {
+      if (o.portalCD <= 0) {
         const i = o.portals.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < OBJ.PORTAL_R);
         if (i >= 0) this.teleport(p, o.portals[1 - i]);
       }
@@ -654,7 +658,11 @@ export class Game {
   teleport(p, to) {
     p.x = p.px = to.x;
     p.y = p.py = to.y;
-    p.portalCD = OBJ.PORTAL_CD;
+    this.objects.portalCD = OBJ.PORTAL_CD;
+    p.dazeT = OBJ.PORTAL_SLOW_T;
+    this.pings = [...this.pings.filter((m) => m.id !== p.id), this.mark(p)]; // the hunter sees where they came out
+    if (this.human.role === 'hunter') this.sfx.ping();
+    this.hud.feed(p.human ? '포털 사용 · 위치 노출, 잠시 느려짐' : `${tagName(p)} 포털 사용${this.human.role === 'hunter' ? ' · 지도에 표시' : ''}`);
     if (p.human) {
       p.theta = DIR_ANGLE[openDir(this.grid, Math.floor(to.x), Math.floor(to.y))]; // do not come out facing a wall
       p.yaw = yawFromTheta(p.theta);
@@ -972,6 +980,7 @@ export class Game {
   skillSlot(p) {
     const s = p.shieldT > 0 ? SKILLS.shield : p.dashT > 0 ? SKILLS.dash : null;
     if (s) return this.slot(s.id, s.css, s.name, `${(p.shieldT || p.dashT).toFixed(1)}초 남음`);
+    if (p.dazeT > 0) return this.slot('portal', OBJ.PORTAL_CSS, '포털 후유증', `<em>${p.dazeT.toFixed(1)}초 동안 느려짐</em>`);
     if (p.skill) return this.slot(p.skill, SKILLS[p.skill].css, SKILLS[p.skill].name, `클릭 · ${SKILLS[p.skill].desc}`);
     return '<div class="slot none"></div><div class="what"><b>스킬 없음</b><span>빛나는 구슬을 먹기</span></div>';
   }
@@ -1001,7 +1010,7 @@ export class Game {
       phase = '라운드 종료';
       timer = '—';
     }
-    h.top(`라운드 ${this.round}/${CFG.ROUNDS}`, phase, timer, `시드 ${this.seed}`);
+    h.top(`라운드 ${this.round}/${CFG.ROUNDS}`, phase, timer, this.theme && st !== 'ready' && st !== 'phase1' ? THEMES[this.theme].name : `시드 ${this.seed}`);
     h.time(frac, st === 'phase2' && CFG.P2_TIME - this.t < 10);
     h.scores(this.players, this.hunter ? this.hunter.id : -1);
 

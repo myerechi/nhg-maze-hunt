@@ -149,7 +149,7 @@ export class Hud {
     const dot = (o, r, color) => { x.fillStyle = color; x.beginPath(); x.arc(o.x * k, o.y * k, r, 0, Math.PI * 2); x.fill(); };
     for (const s of smokes) dot(s, s.r * k, 'rgba(120,125,132,0.55)');
     for (const p of portals) {
-      x.strokeStyle = OBJ.PORTAL_CSS;
+      x.strokeStyle = game.objects.portalCD > 0 ? '#a7aaae' : OBJ.PORTAL_CSS;
       x.lineWidth = 2.5;
       x.beginPath();
       x.arc(p.x * k, p.y * k, 4.5, 0, Math.PI * 2);
@@ -166,15 +166,16 @@ export class Hud {
       x.stroke();
     }
     // Survivors: only where the last ping caught them, fading out.
-    const age = game.pingAge / CFG.PING_SHOW;
-    if (age < 1) {
+    if (game.state === 'phase2') {
       for (const p of game.pings) {
+        const secs = game.t - p.t, age = secs / CFG.PING_SHOW;
+        if (age >= 1) continue;
         x.globalAlpha = Math.min(1, (1 - age) * 2);
         dot(p, 5, p.css);
         x.strokeStyle = p.css;
         x.lineWidth = 2;
         x.beginPath();
-        x.arc(p.x * k, p.y * k, 5 + 11 * ((game.pingAge * 1.4) % 1), 0, Math.PI * 2);
+        x.arc(p.x * k, p.y * k, 5 + 11 * ((secs * 1.4) % 1), 0, Math.PI * 2);
         x.stroke();
       }
       x.globalAlpha = 1;
@@ -264,7 +265,7 @@ export class Hud {
           <li><b>점수</b> 처치 ${CFG.SCORE_KILL}, 전멸 보너스 ${CFG.SCORE_ACE}, 생존 ${CFG.SCORE_SURVIVE}.</li>
         </ol>
         <div class="skills">${Object.values(SKILLS).map((k) => `<div><i class="slot" style="--c:${k.css}">${icon(k.id)}</i><span><b>${k.name}</b>${k.desc}</span></div>`).join('')}
-          <div><i class="slot" style="--c:${OBJ.PORTAL_CSS}">${icon('portal')}</i><span><b>포털</b>반대편으로 순간이동, 술래는 못 씀</span></div></div>
+          <div><i class="slot" style="--c:${OBJ.PORTAL_CSS}">${icon('portal')}</i><span><b>포털</b>반대편으로 이동. 대신 위치 노출, ${OBJ.PORTAL_SLOW_T}초 느려짐, ${OBJ.PORTAL_CD}초 닫힘</span></div></div>
         <p class="keys"><kbd>WASD</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>클릭</kbd> <kbd>Space</kbd> 공격·스킬 <kbd>Q</kbd> <kbd>E</kbd> 회전 <kbd>P</kbd> 일시정지 <kbd>M</kbd> 소리</p>
       </details>
       <details><summary>소리와 마우스</summary><div class="sliders">${SLIDERS()}</div></details>

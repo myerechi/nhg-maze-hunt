@@ -164,6 +164,7 @@ if (ids.length > 1) {
   process.stdout.write(outs.join(''));
 } else {
   const id = ids[0], all = [];
+  if (process.env.TRYOBJ) Object.assign((await import(new URL('skills.js', src))).OBJ, JSON.parse(process.env.TRYOBJ)); // e.g. {"PORTAL_CD":99}
   if (process.env.TRYCFG) Object.assign(CFG, JSON.parse(process.env.TRYCFG)); // e.g. {"HUNTER_FREEZE":3}
   if (process.env.TRY) { Object.assign(WEAPONS[id], JSON.parse(process.env.TRY)); derive(WEAPONS[id]); }
   const row = (kind, m) => console.log(`${id.padEnd(9)} ${kind.padEnd(6)} ${m.kills.toFixed(2).padStart(6)}  ±${m.se.toFixed(2)}  ${(m.zero * 100).toFixed(0).padStart(5)}% ${(m.ace * 100).toFixed(0).padStart(5)}%  ${m.pts.toFixed(0).padStart(8)}  ${m.surv.toFixed(0).padStart(9)}  ${m.first.toFixed(1).padStart(7)}s  ${m.acc.toFixed(2).padStart(9)}  ${m.skills.toFixed(1).padStart(9)}`);

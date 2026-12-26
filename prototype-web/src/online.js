@@ -117,6 +117,9 @@ export class OnlineGame extends Game {
     this.near = 99;
     this.fireSeq = 0;      // own attack shown already, server not heard from yet
     this.shown = 0;
+    this.skillSeq = 0;     // ... and the same for the hunter's skill
+    this.shownSkill = 0;
+    this.guess = new Map(); // walls broken on this side already: tile -> when
   }
 
   snapshot() { return { match: null }; }
@@ -228,6 +231,8 @@ export class OnlineGame extends Game {
       this.t = m.t;
       this.showCollapse(m.pick);
       this.world.startSwoop(this.human.x, this.human.y, this.human.theta);
+      this.broken = m.broken;
+      for (const [x, y] of m.broken) { this.grid2.set(x, y, 0); this.world.breakWall(x, y); }
       if (m.st === 'phase2') {
         this.grid = this.grid2;
         this.on_hunt();
@@ -250,6 +255,12 @@ export class OnlineGame extends Game {
     const me = this.human;
 
     for (const [type, d] of s.e || []) { // changes of phase come first, the state below belongs to the new one
+      if (type === 'break') { // may be on screen already
+        const key = d.y * this.grid.w + d.x;
+        d.known = this.guess.delete(key);
+        this.grid.set(d.x, d.y, 0);
+        continue;
+      }
       if (type === 'pickup') this.applyPickup(d);
       else if (type === 'hunt') this.grid = this.grid2;
       else continue;
@@ -268,10 +279,18 @@ export class OnlineGame extends Game {
       p.alive = !!(q[3] & 1);
       if (p !== me) p.shieldT = q[3] & 2 ? 1 : 0;
     });
-    const [x, y, dir, theta, skill, dashT, shieldT, dazeT] = s.me;
+    const [x, y, dir, theta, skill, dashT, shieldT, dazeT, rushT, rushA, rushN, rushAt] = s.me;
     Object.assign(me, { skill: SKILL_IDS[skill] ?? null, dashT, shieldT, dazeT });
+    Object.assign(this.sim, { rushT, rushA, rushN, rushAt });
+    for (const [key, at] of this.guess) if (now - at > 1500) { // the server never broke this one
+      this.guess.delete(key);
+      const wx = key % this.grid.w, wy = Math.floor(key / this.grid.w);
+      this.grid.set(wx, wy, 1);
+      this.world.restoreWall(wx, wy);
+    }
     if (s.h && this.hunter) {
-      const [ammo, fireCD, slowT, slowK, trapped, endTimer] = s.h;
+      const [ammo, fireCD, slowT, slowK, trapped, endTimer, skillCD, xrayT] = s.h;
+      if (s.ack >= this.skillSeq) Object.assign(this, { skillCD, xrayT });
       Object.assign(this, { slowT, slowK, trapped: !!trapped, endTimer });
       if (s.ack >= this.fireSeq) Object.assign(this, { ammo: ammo < 0 ? Infinity : ammo, fireCD }); // else: own shot still on its way
       if (s.x) {
@@ -305,6 +324,8 @@ export class OnlineGame extends Game {
     const mine = d.id === this.human.id;
     if (type === 'step') { this.sfx.step(this.ear(d.ear), d.heavy); return; }
     if (mine && this.shown > 0 && (type === 'shot' || type === 'blast' || type === 'swing' || type === 'throw')) { this.shown--; return; } // shown when clicked
+    if (type === 'break' && d.known) return;
+    if (mine && type === 'hskill' && this.shownSkill > 0) { this.shownSkill--; return; }
     if (type === 'end') {
       this.players.forEach((p, i) => { [p.alive, p.kills, p.deathT, p.roundPts, p.score] = d.rows[i]; p.alive = !!p.alive; });
       this.done = this.round;
@@ -350,8 +371,30 @@ export class OnlineGame extends Game {
     if (this.state === 'phase1') this.walk1(s, c[2], STEP);
     else if (this.state === 'phase2') {
       Object.assign(s, { role: me.role, dashT: me.dashT, dazeT: me.dazeT, theta: thetaFromYaw(c[4]) });
+      if (c[6] & 2 && me.role === 'hunter' && this.hunterSkill.id === 'rush') this.startRush(s);
       this.walk2(s, c[2], c[3], STEP);
     }
+  }
+
+  /** A wall this side has broken already still counts, or a replayed charge would get through more walls. */
+  inTheWay(x, y) { return this.breakable(x, y) || this.guess.has(y * this.grid.w + x); }
+
+  breakWall(x, y, dx, dy) {
+    if (!super.breakWall(x, y, dx, dy)) return false;
+    this.guess.set(y * this.grid.w + x, performance.now());
+    return true;
+  }
+
+  /** Shows the own skill at once. */
+  skillNow() {
+    const me = this.human, s = this.hunterSkill;
+    if (!this.skillReady() || (s.id === 'breach' && !this.wallAhead(me, s.reach))) { this.sfx.empty(); return false; }
+    this.skillCD = s.cd;
+    this.skillSeq = Infinity; // until its command has a number
+    if (s.id === 'xray') this.xrayT = s.time;
+    this.on_hskill({ id: me.id, kind: s.id, x: me.x, y: me.y });
+    this.shownSkill++;
+    return true;
   }
 
   /** Turns keys into commands of a fixed length, so that the server can redo them exactly. */
@@ -361,13 +404,15 @@ export class OnlineGame extends Game {
     const still = this.paused || this.input.waiting();
     let fire = hunt && !still && this.mouse[2] ? 1 : 0;
     if (fire && me.role === 'hunter') fire = this.fireNow() ? 1 : 0;
-    this.fireNext ||= fire;
+    if (hunt && !still && this.mouse[3]) fire |= me.role !== 'hunter' ? 1 : this.skillNow() ? 2 : 0;
+    this.fireNext |= fire;
     this.acc = Math.min(0.25, this.acc + dt);
     while (this.acc >= STEP) {
       this.acc -= STEP;
       const [a, b] = still ? [hunt ? 0 : -1, 0] : hunt ? this.walkKeys() : [this.input.p1Dir(), 0];
-      const c = [++this.seq, phaseId(this.round, this.state), a, b, r4(me.yaw), r4(me.pitch), this.fireNext ? 1 : 0, Math.round(this.seenAt())];
-      if (this.fireNext && me.role === 'hunter') this.fireSeq = this.seq;
+      const c = [++this.seq, phaseId(this.round, this.state), a, b, r4(me.yaw), r4(me.pitch), this.fireNext || 0, Math.round(this.seenAt())];
+      if (this.fireNext & 1 && me.role === 'hunter') this.fireSeq = this.seq;
+      if (this.fireNext & 2) this.skillSeq = this.seq;
       this.fireNext = 0;
       Object.assign(this.was, { x: this.sim.x, y: this.sim.y });
       this.applyCommand(c);
@@ -451,12 +496,12 @@ export class OnlineGame extends Game {
         }
       } else this.refusals = 0;
       this.t += dt;
-      for (const key of ['fireCD', 'slowT', 'pingT']) if (this[key] > 0) this[key] -= dt;
+      for (const key of ['fireCD', 'slowT', 'pingT', 'skillCD', 'xrayT']) if (this[key] > 0) this[key] -= dt;
       const me = this.human;
       for (const key of ['dashT', 'shieldT', 'dazeT']) if (me[key] > 0) me[key] = Math.max(0, me[key] - dt);
       for (const s of this.objects.smokes) s.t = Math.max(0.01, s.end - this.t);
       this.readMouse(dt);
-      if (this.paused) this.mouse = [0, 0, false];
+      if (this.paused) this.mouse = [0, 0, false, false];
       this.syncOthers();
       this.drive(dt);
       this.updateView(dt);

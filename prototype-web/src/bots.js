@@ -236,23 +236,39 @@ export function track(h, game, mem) {
   for (const p of game.pings) { // every new mark on the map replaces what was known about that runner
     if (used.has(p)) continue;
     used.add(p);
-    know.set(p.id, { x: p.x, y: p.y });
+    know.set(p.id, { x: p.x, y: p.y, t: p.t });
   }
   let best = null, bd = Infinity;
   for (const r of game.runnersAlive()) {
     const near = game.ai2.dH[tileIdx(g, r)] < 3;
     const live = near || (Math.hypot(r.x - h.x, r.y - h.y) <= CFG.SHOT_RANGE && game.sees(h.x, h.y, r.x, r.y));
-    if (live) know.set(r.id, { x: r.x, y: r.y });
+    if (live) know.set(r.id, { x: r.x, y: r.y, t: game.t });
     const k = know.get(r.id);
     if (!k) continue;
     if (!live && Math.hypot(k.x - h.x, k.y - h.y) < 0.8) { know.delete(r.id); continue; } // been there, gone
     const d = game.ai2.dH[tileIdx(g, k)];
-    if (d < bd) { bd = d; best = { x: k.x, y: k.y, runner: r }; }
+    if (d < bd) { bd = d; best = { x: k.x, y: k.y, t: k.t, runner: r }; }
   }
   if (best) { mem.roam = null; return best; }
   // Nobody known: look around in reachable places until the next ping.
   if (!mem.roam || Math.hypot(mem.roam.x - h.x, mem.roam.y - h.y) < 0.8) mem.roam = game.freeSpot(5);
   return { ...mem.roam, runner: null };
+}
+
+/**
+ * Should the hunter use the skill now? `go` is what track() returned, `vis` the runner in sight.
+ * Returns null, or { th }: the direction to face first (null = any).
+ */
+export function skillWish(h, game, go, vis) {
+  const s = game.hunterSkill;
+  if (!go || !go.runner || !game.skillReady()) return null;
+  const at = vis || go, dx = at.x - h.x, dy = at.y - h.y, e = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+  if (s.id === 'xray') return !vis && e < 7 ? { th: null } : null;
+  if (vis) return s.id === 'rush' && e > 1 && e < 3.2 ? { th } : null; // close the gap
+  if (e > s.reach || e < 0.8 || game.ai2.dH[tileIdx(game.grid, go)] - e < 2) return null; // walking is as quick
+  if (s.id === 'smash' && game.t - go.t > 1) return null; // they have moved on, and the axe would be gone
+  const n = game.wallsBetween(h, go.x, go.y);
+  return n >= 1 && n <= s.walls ? { th } : null;
 }
 
 export function botHunter(bot, game, dt) {
@@ -280,6 +296,7 @@ export function botHunter(bot, game, dt) {
     ai.retarget = 0.3;
     const go = track(bot, game, (ai.mem ??= {}));
     ai.target = go.runner;
+    ai.go = go;
     ai.chase = distFrom8(g, Math.floor(go.x), Math.floor(go.y));
   }
 
@@ -287,7 +304,15 @@ export function botHunter(bot, game, dt) {
   let vis = null, vd = Infinity;
   for (const r of runners) {
     const d = Math.hypot(r.x - bot.x, r.y - bot.y);
-    if (d <= CFG.SHOT_RANGE && d < vd && game.sees(bot.x, bot.y, r.x, r.y)) { vd = d; vis = r; }
+    if (d <= CFG.SHOT_RANGE && d < vd && (game.sees(bot.x, bot.y, r.x, r.y) || game.pierces(bot, r))) { vd = d; vis = r; }
+  }
+  const wish = frozen ? null : skillWish(bot, game, ai.go, vis);
+  ai.wishT = wish ? (ai.wishT || 0) + dt : 0;
+  if (wish && !vis && wish.th !== null) turnToward(bot, wish.th, CFG.BOT_TURN * dt);
+  if (wish && ai.wishT > 0.35 * diff(game).react && (wish.th === null || Math.abs(angleDiff(bot.theta, wish.th)) < 0.15)) {
+    if (wish.th !== null) bot.theta = wish.th;
+    if (game.useHunterSkill(bot)) { ai.wp = null; ai.retarget = 0; }
+    if (axe && axe.state === 'fly') return;
   }
   if (vis) {
     if (ai.aimAt !== vis) {
@@ -312,9 +337,10 @@ export function botHunter(bot, game, dt) {
     }
   } else ai.aimAt = null;
   if (frozen) return;
+  if (bot.rushT > 0) { game.rush(bot, dt); ai.wp = null; return; }
 
   const speed = game.hunterSpeed() * diff(game).hunter * (vis ? w.aimSlow : 1);
-  follow(bot, ai, g, dt, vis && vis === ai.target && vd < 1.5 ? vis : null, speed, !vis);
+  follow(bot, ai, g, dt, vis && vis === ai.target && vd < 1.5 ? vis : null, speed, !vis && !(wish && wish.th !== null));
 }
 
 /** Walk down ai.chase; go straight for `direct` once it is close and in sight. */

@@ -8,10 +8,10 @@ import { DIRS, generateMaze, bfs4, distFrom8, pickLayout, pickCollapse } from '.
 import { SHAPES, RANDOM_SHAPES } from './shapes.js';
 import { nextTheme } from './themes.js';
 import { planProps } from './props.js';
-import { castRay, hasLOS } from './vision.js';
+import { castRay, hasLOS, pierceRay } from './vision.js';
 import { moveOnRails, moveFree, turnToward, resolveCircle, angleDiff } from './movement.js';
 import { WEAPONS, makeDeck } from './weapons.js';
-import { SKILLS, SKILL_IDS, OBJ } from './skills.js';
+import { SKILLS, SKILL_IDS, OBJ, HUNTER_SKILLS, HUNTER_SKILL_FIRST } from './skills.js';
 import { DIFFS } from './settings.js';
 import * as Bots from './bots.js';
 
@@ -48,6 +48,9 @@ export class Rules {
     this.fireCD = 0;
     this.slowT = 0;          // hunter is slowed after a knife swing
     this.slowK = 1;
+    this.skillCD = 0;        // s until the hunter's skill is ready
+    this.xrayT = 0;          // s the hunter still sees and shoots through walls
+    this.broken = [];        // walls broken during the hunt: [x, y]
     this.trapped = false;    // ... or by a trap
     this.objN = 0;           // numbers the orbs, smokes and traps
     this.clearObjects();
@@ -114,8 +117,8 @@ export class Rules {
 
   /** Everything that starts over with a new round, apart from the maze and the starting positions. */
   clearRound() {
-    for (const p of this.players) Object.assign(p, { dir: -1, alive: true, role: null, kills: 0, roundPts: 0, deathT: 0, pitch: 0, skill: null, dashT: 0, shieldT: 0, dazeT: 0, walked: 0, lx: null, wk: -1, wd: -1 });
-    Object.assign(this, { hunter: null, grid2: null, ai2: null, hint: null, hintOn: false, revealed: false, tickAt: -1, heartT: 0, ammo: 0, axe: null, fireCD: 0, slowT: 0, trapped: false, endTimer: -1, endReason: '', pings: [], pingN: 0, pingT: 0 });
+    for (const p of this.players) Object.assign(p, { dir: -1, alive: true, role: null, kills: 0, roundPts: 0, deathT: 0, pitch: 0, skill: null, dashT: 0, shieldT: 0, dazeT: 0, rushT: 0, rushA: 0, rushN: 0, rushAt: -1, walked: 0, lx: null, wk: -1, wd: -1 });
+    Object.assign(this, { hunter: null, grid2: null, ai2: null, hint: null, hintOn: false, revealed: false, tickAt: -1, heartT: 0, ammo: 0, axe: null, fireCD: 0, slowT: 0, trapped: false, skillCD: 0, xrayT: 0, broken: [], endTimer: -1, endReason: '', pings: [], pingN: 0, pingT: 0 });
     this.clearObjects();
   }
 
@@ -129,6 +132,8 @@ export class Rules {
   /** One step of the running round. */
   update(dt) {
     if (this.fireCD > 0) this.fireCD -= dt;
+    if (this.skillCD > 0) this.skillCD -= dt;
+    if (this.xrayT > 0) this.xrayT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
     else this.trapped = false;
     this.t += dt;
@@ -188,7 +193,7 @@ export class Rules {
 
   pickup(p) {
     const ix = this.item.x + 0.5, iy = this.item.y + 0.5;
-    const list = pickCollapse(this.grid, ix, iy, CFG.COLLAPSE_RATIO, CFG.COLLAPSE_FALLOFF, makeRng(this.seed ^ 0x9e3779b9));
+    const list = pickCollapse(this.grid, ix, iy, CFG.COLLAPSE_RATIO, CFG.COLLAPSE_FALLOFF, makeRng(this.seed ^ 0x9e3779b9), CFG.DETOUR_MAX);
     const d = { id: p.id, list: list.map((w) => [w.x, w.y]), theme: nextTheme(this.theme), ps: (Math.random() * 2 ** 32) >>> 0, ix, iy };
     this.applyPickup(d);
     this.emit('pickup', d);
@@ -221,6 +226,7 @@ export class Rules {
     this.state = 'phase2';
     this.t = 0;
     this.endTimer = -1;
+    this.skillCD = CFG.HUNTER_FREEZE + HUNTER_SKILL_FIRST;
     this.placeObjects();
     this.ping();
     for (const b of this.players) Bots.initBotPhase2(b);
@@ -231,6 +237,7 @@ export class Rules {
 
   /** Walk in 3D: f = forward/back, s = right/left, each -1..1, relative to p.theta. */
   walk2(p, f, s, dt) {
+    if (p.rushT > 0) { this.rush(p, dt); return; }
     if (!f && !s) return;
     if (p.role === 'hunter' && this.t < CFG.HUNTER_FREEZE) return;
     const c = Math.cos(p.theta), sn = Math.sin(p.theta);
@@ -245,6 +252,13 @@ export class Rules {
     const ok = this.attack(p, p.pitch);
     if (ok) p.stats.shots++;
     return ok;
+  }
+
+  /** The second button: the hunter's skill (survivors only have one skill, so both buttons use it). */
+  actSkill(p) {
+    if (p.role === 'hunter') return this.useHunterSkill(p);
+    this.useSkill(p);
+    return true;
   }
 
   updatePhase2(dt) {
@@ -426,6 +440,106 @@ export class Rules {
     this.emit('skill', { id: p.id, kind: s.id, x: p.x, y: p.y });
   }
 
+  /* ---------- the hunter's skill ---------- */
+
+  get hunterSkill() { return HUNTER_SKILLS[this.weapon.id]; }
+
+  skillReady() {
+    return this.state === 'phase2' && this.skillCD <= 0 && this.t >= CFG.HUNTER_FREEZE && this.endTimer < 0 && !this.trapped
+      && (this.hunterSkill.id !== 'smash' || this.canAttack());
+  }
+
+  /** Uses the skill along h.theta. False if it is not ready or there is no wall to blow up. */
+  useHunterSkill(h) {
+    const s = this.hunterSkill;
+    if (!this.skillReady()) return false;
+    const wall = s.id === 'breach' ? this.wallAhead(h, s.reach) : null;
+    if (s.id === 'breach' && !wall) return false;
+    this.skillCD = s.cd;
+    h.stats.skills++;
+    this.emit('hskill', { id: h.id, kind: s.id, x: h.x, y: h.y });
+    if (s.id === 'rush') this.startRush(h);
+    else if (s.id === 'xray') this.xrayT = s.time;
+    else if (s.id === 'smash') {
+      this.fireCD = this.weapon.cd;
+      this.throwAxe(h, 0.02);
+      this.axe.smash = s.walls;
+    } else {
+      const c = Math.cos(h.theta), n = Math.sin(h.theta), [dx, dy] = Math.abs(c) > Math.abs(n) ? [Math.sign(c), 0] : [0, Math.sign(n)];
+      for (let i = 0; i < s.walls; i++) if (!this.breakWall(wall[0] + dx * i, wall[1] + dy * i, c, n)) break;
+    }
+    return true;
+  }
+
+  isInner(x, y) { const g = this.grid; return x > 0 && y > 0 && x < g.w - 1 && y < g.h - 1 && g.inner[y * g.w + x] === 1; }
+  breakable(x, y) { return this.grid.isWall(x, y) && this.isInner(x, y); }
+
+  /** The inner wall h is looking at, up to `reach` tiles away: [x, y] or null. */
+  wallAhead(h, reach) {
+    const c = Math.cos(h.theta), n = Math.sin(h.theta), d = castRay(this.grid, h.x, h.y, c, n, reach) + 0.01;
+    const x = Math.floor(h.x + c * d), y = Math.floor(h.y + n * d);
+    return this.breakable(x, y) ? [x, y] : null;
+  }
+
+  /** Inner walls on the straight line from h to (x, y), or Infinity if something unbreakable is in between. */
+  wallsBetween(h, x, y) {
+    const d = Math.hypot(x - h.x, y - h.y), seen = new Set();
+    for (let s = 0; s < d; s += 0.08) {
+      const u = Math.floor(h.x + ((x - h.x) * s) / d), v = Math.floor(h.y + ((y - h.y) * s) / d);
+      if (!this.grid.isWall(u, v)) continue;
+      if (!this.isInner(u, v)) return Infinity;
+      seen.add(v * this.grid.w + u);
+    }
+    return seen.size;
+  }
+
+  /** (dx, dy) = where the blow came from, for the rubble. */
+  breakWall(x, y, dx, dy) {
+    if (!this.breakable(x, y)) return false;
+    this.grid.set(x, y, 0);
+    this.broken.push([x, y]);
+    this.analyzeT = 0;
+    this.emit('break', { x, y, dx, dy });
+    return true;
+  }
+
+  startRush(p) {
+    const s = HUNTER_SKILLS.knife;
+    Object.assign(p, { rushT: s.time, rushA: p.theta, rushN: s.walls, rushAt: -1 });
+  }
+
+  /** Has the charge to pay for this tile? Online play overrides it: a wall may be gone already on this side. */
+  inTheWay(x, y) { return this.breakable(x, y); }
+
+  /** One step of the charge: straight on, through up to rushN walls. */
+  rush(p, dt) {
+    const t = Math.min(dt, p.rushT), v = HUNTER_SKILLS.knife.speed, c = Math.cos(p.rushA), n = Math.sin(p.rushA);
+    const steps = Math.max(1, Math.ceil((v * t) / 0.1)), len = (v * t) / steps;
+    p.rushT = p.rushT - t < 1e-4 ? 0 : p.rushT - t;
+    for (let i = 0; i < steps; i++) {
+      const a = CFG.PLAYER_R + len + 0.05, x = Math.floor(p.x + c * a), y = Math.floor(p.y + n * a), key = y * this.grid.w + x;
+      if (p.rushN > 0 && key !== p.rushAt && this.inTheWay(x, y)) {
+        p.rushAt = key;
+        p.rushN--;
+        this.breakWall(x, y, c, n);
+      }
+      moveFree(p, c * v, n * v, t / steps, this.grid, CFG.PLAYER_R);
+    }
+  }
+
+  /** How far a pistol bullet flies. */
+  shotDist(h, dx, dy) {
+    if (this.xrayT > 0) return pierceRay(this.grid, h.x, h.y, dx, dy, CFG.SHOT_RANGE, HUNTER_SKILLS.gun.pierce);
+    return castRay(this.grid, h.x, h.y, dx, dy, CFG.SHOT_RANGE);
+  }
+
+  /** Can h hit r through a wall right now? */
+  pierces(h, r) {
+    if (this.xrayT <= 0) return false;
+    const dx = r.x - h.x, dy = r.y - h.y, d = Math.hypot(dx, dy) || 1e-6;
+    return this.shotDist(h, dx / d, dy / d) >= Math.min(d, CFG.SHOT_RANGE);
+  }
+
   /* ---------- attacks ---------- */
 
   canAttack() {
@@ -449,7 +563,7 @@ export class Rules {
   /** Pistol shot of a person: what it hits and where it ends. */
   aimShot(me, pitch) {
     const dx = Math.cos(me.theta), dy = Math.sin(me.theta), tanP = Math.tan(pitch);
-    let hit = null, hs = castRay(this.grid, me.x, me.y, dx, dy, CFG.SHOT_RANGE);
+    let hit = null, hs = this.shotDist(me, dx, dy);
     for (const r of this.runnersAlive()) {
       if (r.hidden) continue;
       const rx = r.x - me.x, ry = r.y - me.y, along = rx * dx + ry * dy;
@@ -479,7 +593,7 @@ export class Rules {
 
   botShot(b, target) {
     const d = Math.hypot(target.x - b.x, target.y - b.y);
-    const chance = Math.max(0.3, Math.min(0.9, 0.95 - 0.045 * d)) * (target.human ? 0.85 : 1);
+    const chance = Math.max(0.3, Math.min(0.9, 0.95 - 0.045 * d)) * (target.human ? 0.85 : 1) * (this.sees(b.x, b.y, target.x, target.y) ? 1 : 0.7);
     const hit = Math.random() < 1 - (1 - chance) * DIFFS[this.diff].err;
     let to;
     if (hit) to = { x: target.x, y: target.y, h: 1.1 };
@@ -573,7 +687,12 @@ export class Rules {
         a.y += a.vy * s;
         a.h += a.vh * s;
         a.vh -= w.gravity * s;
-        if (this.grid.isWall(Math.floor(a.x), Math.floor(a.y))) { a.x = ox; a.y = oy; this.landAxe(); break; }
+        const tx = Math.floor(a.x), ty = Math.floor(a.y);
+        if (a.smash > 0 && this.breakable(tx, ty)) {
+          a.smash--;
+          this.breakWall(tx, ty, Math.cos(a.theta), Math.sin(a.theta));
+        }
+        if (this.grid.isWall(tx, ty)) { a.x = ox; a.y = oy; this.landAxe(); break; }
         if (this.endTimer < 0 && a.h < CFG.BODY_H + 0.3) {
           const hit = this.runnersAlive().find((r) => Math.hypot(r.x - a.x, r.y - a.y) <= w.hitR);
           if (hit) { this.kill(h, hit); this.landAxe(); break; }

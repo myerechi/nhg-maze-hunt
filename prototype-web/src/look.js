@@ -1,5 +1,6 @@
-// Surfaces, sky, player figures and particles used by world.js.
+// Surfaces, sky, first-person hands and particles used by world.js.
 import * as THREE from 'three';
+import { fist } from './figure.js';
 
 const canvas = (w, h) => {
   const cv = document.createElement('canvas');
@@ -115,50 +116,10 @@ export function buildSky(horizon, zenith) {
   return sky;
 }
 
-/** Player figure about 1.8 m tall, facing -z. Returns the parts that move. */
-export function buildFigure(color) {
-  const g = new THREE.Group();
-  const suit = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
-  const deep = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), roughness: 0.75 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.5 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0d0f13, roughness: 0.12, metalness: 0.5 });
-  const add = (to, geo, mat, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    to.add(m);
-    return m;
-  };
-  const torso = new THREE.Group();
-  g.add(torso);
-  add(torso, new THREE.CapsuleGeometry(0.25, 0.32, 6, 18), suit, 0, 1.14, 0).scale.z = 0.78;
-  add(torso, new THREE.CylinderGeometry(0.245, 0.245, 0.09, 20), dark, 0, 0.9, 0).scale.z = 0.8;
-  add(torso, new THREE.BoxGeometry(0.32, 0.38, 0.15), deep, 0, 1.18, 0.22);
-  add(torso, new THREE.CylinderGeometry(0.09, 0.1, 0.1, 12), dark, 0, 1.46, 0);
-  add(torso, new THREE.SphereGeometry(0.2, 22, 16), suit, 0, 1.63, 0).scale.y = 1.05;
-  const visor = add(torso, new THREE.SphereGeometry(0.19, 22, 10, Math.PI * 1.08, Math.PI * 0.84, Math.PI * 0.36, Math.PI * 0.28), glass, 0, 1.63, -0.025);
-  visor.scale.setScalar(1.08);
-  const limb = (x, y, r, l, mat, end, endGeo, ez) => {
-    const p = new THREE.Group();
-    p.position.set(x, y, 0);
-    add(p, new THREE.CapsuleGeometry(r, l, 4, 12), mat, 0, -l / 2 - r * 0.5, 0);
-    add(p, endGeo, end, 0, -l - r * 1.3, ez);
-    g.add(p);
-    return p;
-  };
-  const boot = new THREE.BoxGeometry(0.19, 0.13, 0.32), glove = new THREE.SphereGeometry(0.095, 12, 10);
-  return {
-    group: g, torso, suit, deep,
-    legs: [limb(-0.13, 0.86, 0.105, 0.63, deep, dark, boot, -0.05), limb(0.13, 0.86, 0.105, 0.63, deep, dark, boot, -0.05)],
-    arms: [limb(-0.33, 1.36, 0.08, 0.42, suit, dark, glove, 0), limb(0.33, 1.36, 0.08, 0.42, suit, dark, glove, 0)],
-  };
-}
-
 /** Glove and sleeve for the first-person view, reaching to (x, y, z) from the lower right (or left). */
 export function buildHand(color, x, y, z, side = 1) {
   const g = new THREE.Group(), to = new THREE.Vector3(0.13 * side, -0.2, 0.36);
-  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.7 }));
-  glove.scale.set(0.95, 1.05, 1.2);
+  const glove = new THREE.Mesh(fist(side), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
   const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.055, to.length(), 16), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
   sleeve.name = 'sleeve'; // takes the player's colour, see World.createPlayers
   sleeve.position.copy(to).multiplyScalar(0.55);

@@ -8,8 +8,8 @@ export const WEAPONS = {
   gun: {
     id: 'gun', kind: 'gun', name: '권총', obj: '권총을',
     ammo: 4,
-    speed: 1.03,             // hunter speed relative to runners: the longer the reach, the slower
-    cd: 0.35, botCd: 0.9,    // s between attacks
+    speed: 0.95,             // hunter speed relative to runners: the longer the reach, the slower
+    cd: 0.7, botCd: 1.1,    // s between attacks
     reachM: CFG.SHOT_RANGE * CFG.TILE,
     threatCost: 7,           // how strongly runner bots avoid tiles this weapon can reach
     aimSlow: 0.8,            // bot hunters slow down while aiming
@@ -19,7 +19,7 @@ export const WEAPONS = {
   knife: {
     id: 'knife', kind: 'melee', name: '칼', obj: '칼을',
     ammo: 0,                 // 0 = unlimited
-    speed: 1.28,
+    speed: 1.2,
     cd: 0.6,
     reachM: 2.2, arc: 40,    // half angle of the swing
     missSlow: 0.5, missT: 0.9, // after a miss: speed factor and duration
@@ -43,7 +43,7 @@ export const WEAPONS = {
   axe: {
     id: 'axe', kind: 'throw', name: '투척 도끼', obj: '투척 도끼를',
     ammo: 0,
-    speed: 1.22,
+    speed: 1.24,
     cd: 0.9,                 // also the wait after picking it up again
     reachM: 18,              // useful range (the axe drops with gravity)
     flySpeed: 24, gravity: 6, hitRM: 0.8, pickRM: 1.4,

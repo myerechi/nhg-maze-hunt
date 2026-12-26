@@ -24,6 +24,18 @@ export function castRay(g, ox, oy, dx, dy, maxDist, mark) {
   }
 }
 
+/** Like castRay for a bullet that gets through `budget` tiles of inner wall in total. */
+export function pierceRay(g, ox, oy, dx, dy, maxDist, budget) {
+  const step = 0.04;
+  for (let s = 0; s < maxDist; s += step) {
+    const x = Math.floor(ox + dx * s), y = Math.floor(oy + dy * s);
+    if (!g.isWall(x, y)) continue;
+    budget -= step;
+    if (budget < 0 || !g.inner[y * g.w + x]) return s;
+  }
+  return maxDist;
+}
+
 export function hasLOS(g, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
   if (d < 1e-6) return true;

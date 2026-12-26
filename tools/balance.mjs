@@ -13,9 +13,10 @@ const src = new URL('../prototype-web/src/', import.meta.url);
 const { CFG } = await import(new URL('config.js', src));
 const { WEAPONS, WEAPON_IDS, derive } = await import(new URL('weapons.js', src));
 const { Rules } = await import(new URL('rules.js', src));
+const { HUNTER_SKILLS } = await import(new URL('skills.js', src));
 const { distFrom8, N8, canStep8 } = await import(new URL('maze.js', src));
 const { hasLOS } = await import(new URL('vision.js', src));
-const { throwPitch, track } = await import(new URL('bots.js', src));
+const { throwPitch, track, skillWish } = await import(new URL('bots.js', src));
 
 const SKILL = { low: { err: 0.055, react: 0.5 }, mid: { err: 0.03, react: 0.35 }, high: { err: 0.015, react: 0.25 } };
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
@@ -25,10 +26,10 @@ const DT = 1 / 30;
 /** Scripted hunter: sets the view and "presses" keys the way a player would. */
 function driver(game, me, skill) {
   const mem = {};
-  let field = null, target = null, plan = 0, seen = null, react = 0, err = 0, errP = 0, hot = 0;
-  /** Returns [forward, right, attack]. */
+  let field = null, target = null, plan = 0, known = null, wishT = 0, seen = null, react = 0, err = 0, errP = 0, hot = 0;
+  /** Returns [forward, right, attack, skill]. */
   return () => {
-    const g = game.grid, w = game.weapon, keys = [0, 0, false];
+    const g = game.grid, w = game.weapon, keys = [0, 0, false, false];
     const runners = game.runnersAlive();
     if (!runners.length) return keys;
     const fetch = game.axe && game.axe.state !== 'hand';
@@ -39,7 +40,7 @@ function driver(game, me, skill) {
     if (plan <= 0 || !target || (!fetch && target.runner && !target.runner.alive)) {
       plan = 0.25;
       if (fetch) target = game.axe;
-      else target = track(me, game, mem); // the same knowledge the game gives a hunter
+      else target = known = track(me, game, mem); // the same knowledge the game gives a hunter
       if (target.runner && game.sees(me.x, me.y, target.runner.x, target.runner.y)) target = Object.assign(Object.create(target.runner), { runner: target.runner });
       field = distFrom8(g, Math.floor(target.x), Math.floor(target.y));
     }
@@ -60,7 +61,7 @@ function driver(game, me, skill) {
     let vis = null, vd = Infinity;
     if (!fetch) for (const r of runners) {
       const d = Math.hypot(r.x - me.x, r.y - me.y);
-      if (d < vd && game.sees(me.x, me.y, r.x, r.y)) { vis = r; vd = d; }
+      if (d < vd && (game.sees(me.x, me.y, r.x, r.y) || game.pierces(me, r))) { vis = r; vd = d; }
     }
     let look = walk;
     me.pitch = 0;
@@ -72,6 +73,9 @@ function driver(game, me, skill) {
       if (w.kind === 'throw') me.pitch = throwPitch(w, vd) + errP * 0.5;
       else if (w.kind === 'gun') me.pitch = -0.03 + errP * 0.5;
     } else seen = null;
+    const wish = fetch || known?.runner?.alive === false ? null : skillWish(me, game, known, vis);
+    wishT = wish ? wishT + DT : 0;
+    if (wish && wish.th !== null && !vis) look = wish.th;
     const d = wrap(look - me.theta), step = 7 * DT;
     me.theta += Math.max(-step, Math.min(step, d));
     const rel = wrap(walk - me.theta), f = Math.cos(rel), s = Math.sin(rel);
@@ -79,6 +83,7 @@ function driver(game, me, skill) {
       if (Math.abs(f) > 0.38) keys[0] = Math.sign(f);
       if (Math.abs(s) > 0.38) keys[1] = Math.sign(s);
     }
+    if (wish && wishT > skill.react) keys[3] = wish.th === null || Math.abs(wrap(wish.th - me.theta)) < 0.12;
     // When to attack.
     if (!vis || react > 0 || !game.canAttack()) { hot = 0; return keys; }
     if (w.kind === 'melee' || w.kind === 'blast') {
@@ -102,12 +107,15 @@ function playRound(weapon, hunterKind) {
     h.human = true;
     const drive = driver(game, h, SKILL[hunterKind]);
     game.drivePeople = () => {
-      const [f, s, fire] = drive();
+      const [f, s, fire, special] = drive();
       game.walk2(h, f, s, DT);
+      if (special) game.actSkill(h);
       if (fire) game.act(h);
     };
   }
-  let first = null, attacks = 0;
+  let first = null, attacks = 0, specials = 0;
+  const useH = game.useHunterSkill.bind(game);
+  game.useHunterSkill = (p) => { const r = useH(p); if (r) specials++; return r; };
   const orig = game.attack.bind(game);
   game.attack = (...a) => { const r = orig(...a); if (r) attacks++; return r; };
   let skills = 0;
@@ -119,7 +127,7 @@ function playRound(weapon, hunterKind) {
   }
   if (game.state !== 'results') throw new Error('round did not finish');
   const surv = all.filter((p) => p.role === 'runner').reduce((s, p) => s + p.roundPts, 0) / 3;
-  return { kills: h.kills, pts: h.roundPts, surv, first, attacks, skills };
+  return { kills: h.kills, pts: h.roundPts, surv, first, attacks, skills, specials, walls: game.broken.length };
 }
 
 export function measure(weapon, kind, n) {
@@ -129,14 +137,14 @@ export function measure(weapon, kind, n) {
   return {
     kills: avg((x) => x.kills), se: Math.sqrt(avg((x) => x.kills ** 2) - avg((x) => x.kills) ** 2) / Math.sqrt(n),
     zero: avg((x) => (x.kills === 0 ? 1 : 0)), ace: avg((x) => (x.kills === 3 ? 1 : 0)),
-    pts: avg((x) => x.pts), surv: avg((x) => x.surv), first: f[f.length >> 1] ?? NaN, acc: avg((x) => x.kills) / Math.max(1e-9, avg((x) => x.attacks)), skills: avg((x) => x.skills),
+    pts: avg((x) => x.pts), surv: avg((x) => x.surv), first: f[f.length >> 1] ?? NaN, acc: avg((x) => x.kills) / Math.max(1e-9, avg((x) => x.attacks)), skills: avg((x) => x.skills), specials: avg((x) => x.specials), walls: avg((x) => x.walls),
   };
 }
 
 const n = Number(process.argv[2] ?? 60);
 const ids = process.argv[3] ? process.argv[3].split(',') : WEAPON_IDS;
 if (ids.length > 1) {
-  console.log(`${n} rounds per cell\nweapon    hunter  kills  (±se)  0-kill   ace   hunterPts  runnerPts  1st kill  kills/attack  skills used`);
+  console.log(`${n} rounds per cell\nweapon    hunter  kills  (±se)  0-kill   ace   hunterPts  runnerPts  1st kill  kills/attack  skills used  hunter skill  walls broken`);
   const outs = await Promise.all(ids.map((id) => new Promise((done) => {
     let out = '';
     const c = spawn(process.execPath, [fileURLToPath(import.meta.url), String(n), id], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -148,8 +156,9 @@ if (ids.length > 1) {
   const id = ids[0], all = [];
   if (process.env.TRYOBJ) Object.assign((await import(new URL('skills.js', src))).OBJ, JSON.parse(process.env.TRYOBJ)); // e.g. {"PORTAL_CD":99}
   if (process.env.TRYCFG) Object.assign(CFG, JSON.parse(process.env.TRYCFG)); // e.g. {"HUNTER_FREEZE":3}
+  if (process.env.TRYSKILL) Object.assign(HUNTER_SKILLS[id], JSON.parse(process.env.TRYSKILL)); // e.g. {"cd":99}
   if (process.env.TRY) { Object.assign(WEAPONS[id], JSON.parse(process.env.TRY)); derive(WEAPONS[id]); }
-  const row = (kind, m) => console.log(`${id.padEnd(9)} ${kind.padEnd(6)} ${m.kills.toFixed(2).padStart(6)}  ±${m.se.toFixed(2)}  ${(m.zero * 100).toFixed(0).padStart(5)}% ${(m.ace * 100).toFixed(0).padStart(5)}%  ${m.pts.toFixed(0).padStart(8)}  ${m.surv.toFixed(0).padStart(9)}  ${m.first.toFixed(1).padStart(7)}s  ${m.acc.toFixed(2).padStart(9)}  ${m.skills.toFixed(1).padStart(9)}`);
+  const row = (kind, m) => console.log(`${id.padEnd(9)} ${kind.padEnd(6)} ${m.kills.toFixed(2).padStart(6)}  ±${m.se.toFixed(2)}  ${(m.zero * 100).toFixed(0).padStart(5)}% ${(m.ace * 100).toFixed(0).padStart(5)}%  ${m.pts.toFixed(0).padStart(8)}  ${m.surv.toFixed(0).padStart(9)}  ${m.first.toFixed(1).padStart(7)}s  ${m.acc.toFixed(2).padStart(9)}  ${m.skills.toFixed(1).padStart(9)}  ${m.specials.toFixed(1).padStart(12)}  ${m.walls.toFixed(1).padStart(12)}`);
   for (const kind of ['bot', 'low', 'mid', 'high']) {
     const m = measure(id, kind, n);
     all.push(m);

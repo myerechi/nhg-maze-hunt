@@ -7,7 +7,7 @@ import { THEMES } from './themes.js';
 import { castRay, canSee, conePoints, hasLOS } from './vision.js';
 import { moveOnRails, turnToward, resolveCircle, angleDiff } from './movement.js';
 import { WEAPONS, makeDeck } from './weapons.js';
-import { SKILLS, OBJ } from './skills.js';
+import { SKILLS, OBJ, HUNTER_SKILLS } from './skills.js';
 import { CONE_RAYS, yawFromTheta, thetaFromYaw } from './world.js';
 import { settings, saveSettings } from './settings.js';
 import { icon } from './icons.js';
@@ -26,7 +26,7 @@ export class Game extends Rules {
     this.human.human = true;
     this.human.name = '나';
     this.cone = new Float32Array(CONE_RAYS * 2);
-    this.mouse = [0, 0, false];
+    this.mouse = [0, 0, false, false]; // movement, first button, second button
     this.spec = null;
     this.paused = false;
     this.mode = settings.mode === 'mix' || WEAPONS[settings.mode] ? settings.mode : 'mix';
@@ -178,10 +178,11 @@ export class Game extends Rules {
 
   /** Mouse and turn keys. While watching someone else they steer the camera instead (see updateSpec). */
   readMouse(dt) {
-    this.mouse = [0, 0, false];
+    this.mouse = [0, 0, false, false];
     if (this.state !== 'phase2') return;
     const me = this.human, inp = this.input, [mx, my] = inp.consumeMouse();
-    this.mouse = [mx, my, inp.consumeFire()];
+    const second = inp.fire2;
+    this.mouse = [mx, my, inp.consumeFire(), second];
     if (!me.alive) return;
     const sens = CFG.MOUSE_SENS * settings.sens;
     me.yaw -= mx * sens;
@@ -203,6 +204,7 @@ export class Game extends Rules {
     if (this.state === 'phase1') return this.walk1(me, this.input.p1Dir(), dt);
     if (!me.alive) return undefined;
     this.walk2(me, ...this.walkKeys(), dt);
+    if (this.mouse[3] && !this.actSkill(me)) this.sfx.empty();
     if (this.mouse[2] && !this.act(me) && this.axe && this.axe.state !== 'hand') this.sfx.empty();
     return undefined;
   }
@@ -419,6 +421,23 @@ export class Game extends Rules {
   }
 
   on_skill(d) { this.sfx.skill(d.ear ? this.ear(d.ear) : this.loud(d.x, d.y), d.kind); }
+
+  on_hskill(d) {
+    const s = Object.values(HUNTER_SKILLS).find((q) => q.id === d.kind), mine = d.id === this.human.id;
+    this.sfx.hunterSkill(d.ear ? this.ear(d.ear) : mine ? undefined : this.loud(d.x, d.y), d.kind);
+    this.hud.feed(`${tagName(this.players[d.id])} ${icon(d.kind)} ${s.name}`);
+    if (mine && d.kind === 'rush') this.world.rushStart();
+    if (!mine && this.human.alive) this.hud.banner(`술래 ${s.name}`, s.tip, 1300);
+  }
+
+  /** A wall fell during the hunt. */
+  on_break(d) {
+    this.world.breakWall(d.x, d.y, d.dx, d.dy);
+    this.sfx.crumble(this.loud(d.x + 0.5, d.y + 0.5));
+    this.hud.buildMinimap(this.grid);
+    const me = this.spec ? this.spec.p : this.human;
+    this.world.shake(Math.max(0, 0.8 - Math.hypot(d.x + 0.5 - me.x, d.y + 0.5 - me.y) / 9));
+  }
 
   on_shot(d) {
     this.showShot(d);
@@ -666,7 +685,9 @@ export class Game extends Rules {
         else if (st === 'phase2' && this.t < CFG.HUNTER_FREEZE) text = `<em>출발 ${(CFG.HUNTER_FREEZE - this.t).toFixed(1)}</em>`;
         else if (wp.kind === 'melee' && this.slowT > 0) text = '자세 회복 중';
         else if (wp.ammo) text = `${this.ammo}발 남음`;
-        status = this.slot(wp.id, '#e4002b', wp.name, text, ammo);
+        const s = this.hunterSkill, ready = this.skillCD <= 0;
+        const how = this.xrayT > 0 && s.id === 'xray' ? `<em>${this.xrayT.toFixed(1)}초 남음</em>` : ready ? `<em>우클릭</em> · ${s.desc}` : `${Math.ceil(this.skillCD)}초 뒤 사용 가능`;
+        status = `${this.slot(wp.id, '#e4002b', wp.name, text, ammo)}<div class="vs hs${ready ? ' on' : ''}">${this.slot(s.id, '#16181c', s.name, how)}</div>`;
       } else if (me.alive) {
         const tip = axeOut ? '<em>도끼 던짐, 지금 도망!</em>' : wp.ammo ? `${this.ammo}발 · ${wp.runnerTip}` : wp.runnerTip;
         status = `${this.skillSlot(me)}<div class="vs">${this.slot(wp.id, '#e4002b', `술래 ${this.hunter.name}`, tip)}</div>`;
@@ -680,12 +701,13 @@ export class Game extends Rules {
 
     let hint = null;
     if (st === 'phase2' && me.alive && this.t < 3) {
-      hint = me.role === 'hunter' ? wp.kind === 'melee' ? '마우스로 조준 · 붙어서 클릭' : wp.kind === 'throw' ? '클릭으로 던지기 · 도망 방향 앞을 겨냥' : '마우스로 조준 · 클릭 사격' : '마우스로 시점 이동 · 구슬을 먹고 클릭하면 스킬 사용';
+      hint = me.role === 'hunter' ? wp.kind === 'melee' ? '붙어서 클릭 · 우클릭으로 벽 돌진' : wp.kind === 'throw' ? '클릭으로 던지기 · 우클릭은 벽을 뚫는 도끼' : wp.kind === 'blast' ? '클릭 사격 · 우클릭으로 앞쪽 벽 폭파' : '클릭 사격 · 우클릭으로 벽 너머 보기' : '마우스로 시점 이동 · 구슬을 먹고 클릭하면 스킬 사용';
     }
     h.lockHint(hint);
 
     // Range is hard to judge in first person: the crosshair turns red when this weapon would hit now.
     let hot = false;
+    h.xray(st === 'phase2' && me.role === 'hunter' && this.xrayT > 0);
     if (st === 'phase2' && me.role === 'hunter' && me.alive && this.canAttack()) {
       if (wp.kind === 'melee') hot = !!this.meleeTarget(me);
       else if (wp.kind === 'blast') hot = this.blastTargets(me, me.pitch).length > 0;

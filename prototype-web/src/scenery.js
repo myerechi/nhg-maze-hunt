@@ -457,21 +457,34 @@ export class Scenery {
     this.group.scale.y = Math.max(0.02, k);
   }
 
+  /** Everything that hung on a wall goes when the wall breaks. */
+  breakWall(x, y) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const [m, i] of this.hangs?.get(y * this.gw + x) || []) {
+      m.setMatrixAt(i, zero);
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   /** plan: the arches and corner props chosen by planProps (props.js); the rest is decoration placed here. */
   build(id, g, rng, reach, plan) {
     this.clear();
-    const kit = this.kit(id), put = new Map(), pools = [];
+    const kit = this.kit(id), put = new Map(), pools = [], own = (x, y) => y * g.w + x;
+    this.gw = g.w;
+    this.hangs = new Map(); // wall tile -> what goes down with it: [mesh, index]
+    const hang = (mesh, i, tiles) => { for (const k of tiles || []) this.hangs.set(k, [...(this.hangs.get(k) || []), [mesh, i]]); };
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    const place = (p, x, y, z, yaw, s = 1) => {
+    const place = (p, x, y, z, yaw, tiles) => {
       if (!put.has(p)) put.set(p, []);
-      put.get(p).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(s, s, s)));
+      put.get(p).push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(1, 1, 1)), tiles });
     };
-    const light = (p, x, z) => { if (p.light) pools.push([x, z, p.light[1], p.light[0]]); };
+    const light = (p, x, z, tiles) => { if (p.light) pools.push([x, z, p.light[1], p.light[0], tiles]); };
     const arched = new Set();
     for (const a of plan.arches) {
       const p = kit.arch[a.k], cx = (a.x + 0.5) * T, cz = (a.y + 0.5) * T;
-      place(p, cx, 0, cz, a.ns ? PI / 2 : 0);
-      light(p, cx, cz);
+      const sides = a.ns ? [own(a.x, a.y - 1), own(a.x, a.y + 1)] : [own(a.x - 1, a.y), own(a.x + 1, a.y)];
+      place(p, cx, 0, cz, a.ns ? PI / 2 : 0, sides);
+      light(p, cx, cz, sides);
       arched.add(a.y * g.w + a.x);
     }
     for (const c of plan.corners) {
@@ -484,14 +497,14 @@ export class Scenery {
       for (let x = 1; x < g.w - 1; x++) {
         const cx = (x + 0.5) * T, cz = (y + 0.5) * T;
         if (g.isWall(x, y)) {
-          if (!g.void[y * g.w + x] && rng.next() < 0.3) place(weighted(kit.top, rng), cx, H, cz, (rng.int(4) * PI) / 2);
+          if (!g.void[y * g.w + x] && rng.next() < 0.3) place(weighted(kit.top, rng), cx, H, cz, (rng.int(4) * PI) / 2, [own(x, y)]);
           continue;
         }
         if (!arched.has(y * g.w + x)) for (const [dx, dy] of DIR4) { // on the walls
           if (!g.isWall(x + dx, y + dy) || rng.next() > 0.5) continue;
           const p = weighted(kit.face, rng);
-          place(p, cx + (dx * T) / 2, 0, cz + (dy * T) / 2, Math.atan2(-dx, -dy));
-          light(p, cx + dx * (T / 2 - 0.9), cz + dy * (T / 2 - 0.9));
+          place(p, cx + (dx * T) / 2, 0, cz + (dy * T) / 2, Math.atan2(-dx, -dy), [own(x + dx, y + dy)]);
+          light(p, cx + dx * (T / 2 - 0.9), cz + dy * (T / 2 - 0.9), [own(x + dx, y + dy)]);
         }
         if (rng.next() < 0.5) place(weighted(kit.ground, rng), cx + (rng.next() - 0.5) * 1.6, 0, cz + (rng.next() - 0.5) * 1.6, id === 'ruins' ? rng.next() * 6 : (rng.int(4) * PI) / 2);
       }
@@ -508,13 +521,13 @@ export class Scenery {
     };
     const flat = new Set([...kit.face, ...kit.ground]);
     for (const [p, list] of put) {
-      if (p.lit) add(p.lit, this.lit, list, !flat.has(p));
-      if (p.glow) add(p.glow, this.glow, list, false);
+      const ms = list.map((o) => o.m);
+      for (const m of [p.lit && add(p.lit, this.lit, ms, !flat.has(p)), p.glow && add(p.glow, this.glow, ms, false)]) if (m) list.forEach((o, i) => hang(m, i, o.tiles));
     }
     if (pools.length) {
       const lie = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -PI / 2), c = new THREE.Color();
       const m = add(this.poolGeo, this.pool, pools.map(([x, z, r], i) => new THREE.Matrix4().compose(new THREE.Vector3(x, 0.03 + (i % 5) * 0.002, z), lie, new THREE.Vector3(r, r, r))), false);
-      pools.forEach((p, i) => m.setColorAt(i, c.set(p[3])));
+      pools.forEach((p, i) => { m.setColorAt(i, c.set(p[3])); hang(m, i, p[4]); });
     }
 
     // Outside: one landmark per side and a low skyline all round.

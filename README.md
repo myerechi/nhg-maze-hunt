@@ -34,9 +34,9 @@ node tools/serve.mjs prototype-web 5173 --lan
   - `src/rules.js`: 라운드 흐름과 규칙 (화면 없음, 서버와 함께 씀)
   - `src/game.js`: 규칙을 화면과 소리로 보여 주기, 메뉴, 관전
   - `src/online.js`, `src/proto.js`: 온라인 접속과 지연 처리, 서버와의 약속
-  - `src/config.js`, `src/weapons.js`, `src/skills.js`, `src/shapes.js`: 수치, 무기, 스킬, 미로 모양
+  - `src/config.js`, `src/weapons.js`, `src/skills.js`, `src/shapes.js`: 수치, 무기, 스킬(도망자·술래), 미로 모양
   - `src/bots.js`: 봇
-  - `src/world.js`, `src/look.js`, `src/audio.js`, `src/hud.js`: 3D 화면, 재질, 소리, 화면 표시
+  - `src/world.js`, `src/look.js`, `src/figure.js`, `src/audio.js`, `src/hud.js`: 3D 화면, 재질, 캐릭터, 소리, 화면 표시
 - `server/room.js`: 온라인 방 하나 (판정은 모두 서버가 함)
 - `server/session.js`: 접속 하나의 입장과 제한
 - `server/worker.js`: Cloudflare용 연결

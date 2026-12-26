@@ -7,11 +7,12 @@
 //   { m: 'ping' }                 every 15 s, so the server knows the browser is still there
 //   { m: 'c', a: [cmd, ...] }     movement, a cmd per STEP: [seq, phaseId, a, b, yaw, pitch, fire, seenAt]
 //                                 phase 1: a = direction 0..3 or -1. Phase 2: a = forward, b = right.
+//                                 fire = 1 attack / use skill, 2 the hunter's skill, 3 both
 //                                 seenAt = server time (ms) of the picture the player was looking at
 // Server -> browser
 //   { m: 'room', ... } seats and settings, { m: 'round', ... } a round in full, { m: 's', ... } state 30 times
 //   a second, { m: 'final', ... } the end of a match, { m: 'err', text } then the connection closes
-export const PROTO = 1;
+export const PROTO = 2;
 /** Room server on the internet for pages hosted without their own, '' = none. See server/worker.js. */
 export const SERVER = 'https://nhg-rooms.mazehunt.workers.dev';
 export const STEP = 1 / 60;      // s of movement per command

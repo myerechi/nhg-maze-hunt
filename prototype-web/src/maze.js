@@ -292,9 +292,11 @@ export function pickLayout(g, viewRange, rng, count = 4) {
 /**
  * Inner wall tiles that fall when the item is picked up at (cx, cy).
  * Weighted sampling: walls near the pickup point are much more likely to fall.
+ * More walls fall wherever getting to the other side would take more than `detour` steps, so nobody is
+ * next to a player they cannot get to.
  * Returned nearest first, so the collapse spreads out like a shockwave.
  */
-export function pickCollapse(g, cx, cy, ratio, falloff, rng) {
+export function pickCollapse(g, cx, cy, ratio, falloff, rng, detour = Infinity) {
   const walls = [];
   for (let y = 1; y < g.h - 1; y++) {
     for (let x = 1; x < g.w - 1; x++) {
@@ -305,7 +307,36 @@ export function pickCollapse(g, cx, cy, ratio, falloff, rng) {
     }
   }
   walls.sort((a, b) => b.key - a.key);
-  return walls.slice(0, Math.round(walls.length * ratio)).sort((a, b) => a.d - b.d);
+  const n = Math.round(walls.length * ratio), out = walls.slice(0, n), after = g.clone();
+  for (const w of out) after.set(w.x, w.y, 0);
+  for (const w of rng.shuffle(walls.slice(n))) {
+    const far = [[1, 0], [0, 1]].some(([dx, dy]) => after.isOpen(w.x - dx, w.y - dy) && after.isOpen(w.x + dx, w.y + dy)
+      && !within(after, w.x - dx, w.y - dy, w.x + dx, w.y + dy, detour));
+    if (!far) continue;
+    after.set(w.x, w.y, 0);
+    out.push(w);
+  }
+  return out.sort((a, b) => a.d - b.d);
+}
+
+/** Is (bx, by) at most `max` steps from (ax, ay)? */
+function within(g, ax, ay, bx, by, max) {
+  const seen = new Set([ay * g.w + ax]);
+  let edge = [[ax, ay]];
+  for (let n = 0; n < max && edge.length; n++) {
+    const next = [];
+    for (const [x, y] of edge) {
+      for (const [dx, dy] of DIRS) {
+        const u = x + dx, v = y + dy, i = v * g.w + u;
+        if (g.isWall(u, v) || seen.has(i)) continue;
+        if (u === bx && v === by) return true;
+        seen.add(i);
+        next.push([u, v]);
+      }
+    }
+    edge = next;
+  }
+  return false;
 }
 
 /** Grid as text and back, to send a maze without its seed (the seed would give away where the weapon is). */

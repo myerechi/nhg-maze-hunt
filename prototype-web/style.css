@@ -101,6 +101,9 @@ html, body {
 #status .vs { display: flex; align-items: center; gap: 10px; border-left: 1px solid var(--line); padding-left: 14px; }
 #status .vs .slot { width: 36px; height: 36px; font-size: 21px; }
 #status .vs b { font-size: 17px; }
+#status .hs .slot { opacity: 0.45; }
+#status .hs.on .slot { opacity: 1; box-shadow: 0 0 0 3px var(--red); }
+body.xray #hud::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 74, 28, 0.34)); }
 .ammo { display: inline-flex; gap: 4px; margin-left: 10px; }
 .ammo u { width: 8px; height: 17px; border-radius: 4px 4px 2px 2px; background: var(--red); }
 .ammo u.x { background: rgba(22, 24, 28, 0.18); }

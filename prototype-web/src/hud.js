@@ -1,7 +1,7 @@
 // DOM overlay: top bar, scores, banners, minimap and the menu / results screens.
 import { CFG } from './config.js';
 import { WEAPONS } from './weapons.js';
-import { SKILLS, OBJ } from './skills.js';
+import { HUNTER_SKILLS, SKILLS, OBJ } from './skills.js';
 import { settings, saveSettings, DIFFS, ROUND_CHOICES } from './settings.js';
 import { SHAPES, shapeIcon } from './shapes.js';
 import { icon } from './icons.js';
@@ -127,6 +127,9 @@ export class Hud {
     this.cache.vig = v;
     this.el.vignette.style.opacity = v;
   }
+
+  /** The hunter sees through walls. */
+  xray(on) { if (on !== this.xrayOn) { this.xrayOn = on; document.body.classList.toggle('xray', on); } }
 
   shield(on) {
     if (this.cache.shield === on) return;
@@ -268,13 +271,15 @@ export class Hud {
       <details><summary>게임 방법</summary>
         <ol class="how">
           <li><b>탐색</b> 내 앞 부채꼴 안에서만 무기가 보임. ${CFG.P1_HINT}초에 구역 힌트, ${CFG.P1_REVEAL}초에 위치 공개.</li>
-          <li><b>사냥</b> 술래는 ${CFG.P2_TIME}초 안에 최대한 처치. 나머지는 스킬을 주워 쓰며 버티기.</li>
+          <li><b>사냥</b> 술래는 ${CFG.P2_TIME}초 안에 최대한 처치. 벽을 넘는 스킬도 있음. 나머지는 스킬을 주워 쓰며 버티기.</li>
           <li><b>지도</b> 술래만 봄. 생존자 위치는 ${CFG.PING_EVERY}초마다 잠깐만 표시됨. 잡히면 다른 생존자를 관전.</li>
           <li><b>점수</b> 처치 ${CFG.SCORE_KILL}, 전멸 보너스 ${CFG.SCORE_ACE}, 생존 ${CFG.SCORE_SURVIVE}.</li>
         </ol>
         <div class="skills">${Object.values(SKILLS).map((k) => `<div><i class="slot" style="--c:${k.css}">${icon(k.id)}</i><span><b>${k.name}</b>${k.desc}</span></div>`).join('')}
           <div><i class="slot" style="--c:${OBJ.PORTAL_CSS}">${icon('portal')}</i><span><b>포털</b>반대편으로 이동. 대신 위치 노출, ${OBJ.PORTAL_SLOW_T}초 느려짐, ${OBJ.PORTAL_CD}초 닫힘</span></div></div>
-        <p class="keys"><kbd>WASD</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>클릭</kbd> <kbd>Space</kbd> 공격·스킬 <kbd>Q</kbd> <kbd>E</kbd> 회전 <kbd>P</kbd> 일시정지 <kbd>M</kbd> 소리</p>
+        <p><b>술래 스킬</b> 무기마다 하나, 쓰고 나면 다시 참. 부순 벽은 라운드 끝까지 뚫려 있음.</p>
+        <div class="skills">${Object.entries(HUNTER_SKILLS).map(([w, k]) => `<div><i class="slot" style="--c:#e4002b">${icon(k.id)}</i><span><b>${WEAPONS[w].name} · ${k.name}</b>${k.desc}. ${k.cd}초마다</span></div>`).join('')}</div>
+        <p class="keys"><kbd>WASD</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>클릭</kbd> <kbd>Space</kbd> 공격·스킬 <kbd>우클릭</kbd> <kbd>F</kbd> 술래 스킬 <kbd>Q</kbd> <kbd>E</kbd> 회전 <kbd>P</kbd> 일시정지 <kbd>M</kbd> 소리</p>
       </details>
       <details><summary>소리와 마우스</summary><div class="sliders">${SLIDERS()}</div></details>
       <p class="muted">봇 3명과 겨룸. 키보드와 마우스 필요. 시작하면 커서가 사라지고 게임에 고정됨. <kbd>Esc</kbd>로 풀고 일시정지.</p>

@@ -7,7 +7,8 @@ import { tracedEdge, outline } from './shapes.js';
 import { THEMES } from './themes.js';
 import { yawFromTheta, thetaFromYaw } from './movement.js';
 import { Scenery, themeTextures, tintSky } from './scenery.js';
-import { wallTexture, floorTexture, floorShade, buildSky, buildFigure, buildHand, flashTexture, Particles } from './look.js';
+import { wallTexture, floorTexture, floorShade, buildSky, buildHand, flashTexture, Particles } from './look.js';
+import { buildFigure } from './figure.js';
 
 const T = CFG.TILE;
 const K = T / 2.4; // map markers were sized for 2.4 m tiles; keep them the same size on the map
@@ -281,19 +282,19 @@ export class World {
     for (const p of players) {
       const root = new THREE.Group(), pivot = new THREE.Group();
       root.add(pivot);
-      const fig = buildFigure(p.color);
+      const fig = buildFigure(p.color, p.id);
       const hand = new THREE.Group(); // oversized so the weapon reads from a distance
-      hand.position.set(0.33, 1.24, -0.6);
-      hand.scale.setScalar(1.8);
+      hand.position.set(0.255, 1.17, -0.5);
+      hand.scale.setScalar(1.55);
       const arms = {};
       for (const id of WEAPON_IDS) {
         arms[id] = buildWeapon(id);
         arms[id].visible = false;
         hand.add(arms[id]);
       }
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 8, 28), new THREE.MeshBasicMaterial({ color: PAL.red }));
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = 2.12;
+      const halo = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 4), new THREE.MeshBasicMaterial({ color: PAL.red }));
+      halo.rotation.x = Math.PI; // points down at the hunter
+      halo.position.y = 2.38;
       halo.visible = false;
       const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: SKILLS.shield.color, transparent: true, opacity: 0.32, depthWrite: false }));
       bubble.position.y = 0.95;
@@ -316,7 +317,7 @@ export class World {
       root.add(marker);
       this.scene.add(root);
       this.pv[p.id] = {
-        root, pivot, fig, mats: [fig.suit, fig.deep].map((m) => ({ m, base: m.color.clone() })), color: p.color, x: null, z: 0, walk: 0, walkK: 0, hand, arms, swing: 0, bubble, halo, marker, hring,
+        root, pivot, fig, mats: [{ m: fig.mat, base: fig.mat.color.clone() }], color: p.color, x: null, z: 0, walk: 0, walkK: 0, hand, arms, swing: 0, bubble, halo, marker, hring,
         markerMats: marker.children.map((c) => c.material), fall: 0, dead: false,
       };
     }
@@ -539,6 +540,8 @@ export class World {
       for (const { m, base } of v.mats) m.color.copy(base);
       v.x = null;
       v.halo.visible = v.hring.visible = false;
+      v.fig.gear.show(false);
+      v.fig.ghost.visible = false;
       v.swing = 0;
       for (const a of Object.values(v.arms)) a.visible = false;
     }
@@ -579,6 +582,7 @@ export class World {
     this.recoilT = 0;
     const v = this.pv[id];
     v.arms[weaponId].visible = v.halo.visible = v.hring.visible = true;
+    v.fig.gear.show(true);
   }
 
   killPlayer(id) {
@@ -771,6 +775,31 @@ export class World {
     if (!left) this.collapse = null;
   }
 
+  /** A wall broken during the hunt; without a direction it is just gone (joined later). */
+  breakWall(x, y, dx, dy) {
+    const i = this.wallIdx[y * this.gw + x];
+    if (i >= 0) {
+      this.walls.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      this.walls.instanceMatrix.needsUpdate = true;
+    }
+    this.scenery.breakWall(x, y);
+    this.shadeAt = 0.05; // several walls at once share one repaint
+    if (dx === undefined) return;
+    this.spawnChunks({ x, y }, x + 0.5 - dx * 0.8, y + 0.5 - dy * 0.8);
+    this.puff((x + 0.5) * T, 1.4, (y + 0.5) * T, 9, T, 0.5, 1.6);
+    this.burst((x + 0.5) * T, 1.6, (y + 0.5) * T, 14, 0xffc27a, 8);
+  }
+
+  restoreWall(x, y) {
+    const i = this.wallIdx[y * this.gw + x];
+    if (i < 0) return;
+    this.walls.setMatrixAt(i, new THREE.Matrix4().makeTranslation((x + 0.5) * T, 0, (y + 0.5) * T));
+    this.walls.instanceMatrix.needsUpdate = true;
+    this.shadeAt = 0.05;
+  }
+
+  rushStart() { this.rushFx = 1; this.shake(0.35); }
+
   spawnChunks(w, cx, cy) {
     const dx = w.x + 0.5 - cx, dy = w.y + 0.5 - cy, d = Math.hypot(dx, dy) || 1;
     const nx = dx / d, ny = dy / d, power = 2 + 11 * Math.exp(-d / 7);
@@ -940,14 +969,34 @@ export class World {
     v.z = z;
     if (d < 2) v.walk += d * 1.5;
     if (dt > 0) v.walkK = lerp(v.walkK, p.alive && d < 2 ? Math.min(1, d / dt / 5) : 0, Math.min(1, dt * 12));
-    const s = Math.sin(v.walk) * v.walkK, { legs, arms, torso } = v.fig;
-    legs[0].rotation.x = s * 0.85;
-    legs[1].rotation.x = -s * 0.85;
-    arms[0].rotation.x = -s * 0.9 + 0.12;
-    torso.rotation.x = -0.12 * v.walkK;
-    v.pivot.position.y = Math.abs(Math.cos(v.walk)) * 0.05 * v.walkK;
+    const k = v.walkK, s = Math.sin(v.walk) * k, c = Math.cos(v.walk), { legs, arms, torso, head, cape } = v.fig;
+    const breath = Math.sin(this.time * 2 + p.id * 1.7) * (1 - k), charge = p.id === this.hunterId && d < 2 && dt > 0 && (d / dt) > 14 ? 1 : 0;
+    v.charge = lerp(v.charge || 0, charge, Math.min(1, dt * 14)); // the knife's wall charge: shoulder first
+    legs.forEach(({ hip, knee }, i) => { // the knee bends while its leg swings forward
+      const m = i ? -1 : 1;
+      hip.rotation.x = s * m * 0.8 + 0.12 * k;
+      knee.rotation.x = -(0.06 + k * (0.22 + 1.05 * Math.max(0, c * m)));
+    });
+    arms[0].shoulder.rotation.set(-s * 0.85 + 0.06 + 0.9 * v.charge, 0, -0.07 - 0.02 * breath);
+    arms[0].elbow.rotation.x = 0.22 + 1.15 * k;
+    torso.rotation.set(-0.16 * k - 0.5 * v.charge, s * 0.16, 0);
+    torso.position.y = 0.99 + breath * 0.004;
+    head.rotation.set(0.1 * k + 0.35 * v.charge, -s * 0.14 + 0.18 * breath * Math.sin(this.time * 0.43 + p.id), 0);
+    cape.rotation.x = -(0.06 + 0.7 * k + 0.06 * Math.sin(this.time * 7 + p.id)); // streams out behind
+    v.pivot.position.y = Math.abs(c) * 0.055 * k - 0.02 * k;
+    v.fig.ghost.visible = game.human.role === 'hunter' && game.xrayT > 0 && p.alive && p.role === 'runner' && game.state === 'phase2';
     const cut = Math.sin(Math.PI * v.swing), armed = p.id === this.hunterId && (!game.axe || game.axe.state === 'hand');
-    arms[1].rotation.set(armed ? 1.4 : s * 0.9 + 0.12, armed ? cut * 1.1 : 0, 0);
+    arms[1].shoulder.rotation.set(armed ? 0.72 - torso.rotation.x : s * 0.85 + 0.06, armed ? cut * 1.1 - torso.rotation.y : 0, armed ? 0 : 0.07 + 0.02 * breath);
+    arms[1].elbow.rotation.x = armed ? 0.72 : 0.22 + 1.15 * k;
+    if (armed && (this.weaponId === 'gun' || this.weaponId === 'shotgun')) { // both hands on the gun
+      arms[0].shoulder.rotation.set(0.85 - torso.rotation.x, 0, 0.42);
+      arms[0].elbow.rotation.x = 0.75;
+    }
+    if (v.dead) { // sprawled
+      arms.forEach(({ shoulder, elbow }, i) => { shoulder.rotation.set(0.3, 0, (i ? 1 : -1) * 1.1 * v.fall); elbow.rotation.x = 0.35; });
+      legs.forEach(({ hip, knee }, i) => { hip.rotation.set(0.25 * v.fall, 0, (i ? 1 : -1) * 0.22 * v.fall); knee.rotation.x = -0.45 * v.fall * (i ? 1 : 0.3); });
+      head.rotation.set(0, 0.5 * v.fall, 0);
+    } else for (const { hip } of legs) hip.rotation.z = 0;
     v.hand.rotation.y = cut * 1.3;
     if (this.camMode === 'overhead' && game.state === 'ready' && p.human) v.marker.scale.setScalar(1.25 + 0.3 * Math.sin(this.time * 9)); // find yourself
     else v.marker.scale.setScalar(1);
@@ -975,7 +1024,8 @@ export class World {
       if (tw.t >= 1) this.camMode = tw.after;
     } else if (this.camMode === 'fps') {
       const h = game.human;
-      this.dashK = lerp(this.dashK, h.dashT > 0 ? 1 : 0, Math.min(1, dt * 9)); // wider view while dashing
+      this.dashK = lerp(this.dashK, h.dashT > 0 || this.rushFx > 0 ? 1 : 0, Math.min(1, dt * 9)); // wider view while dashing
+      this.rushFx = Math.max(0, (this.rushFx || 0) - dt / 0.45);
       const moved = Math.hypot(h.x - (this.hx ?? h.x), h.y - (this.hy ?? h.y)) * T;
       this.hx = h.x;
       this.hy = h.y;
@@ -1022,6 +1072,10 @@ export class World {
     this.itemRing.scale.setScalar(1 + 0.08 * Math.sin(this.time * 6));
     if (this.hint.visible) this.hintRing.material.opacity = 0.55 + 0.35 * Math.sin(this.time * 5);
     this.updateCollapse(dt);
+    if (this.shadeAt > 0 && (this.shadeAt -= dt) <= 0) {
+      this.floor.material.aoMap.dispose();
+      this.floor.material.aoMap = floorShade(this.debrisGrid);
+    }
     this.updateDebris(dt);
     this.updateTracers(dt);
     // Point sizes ignore the field of view in three.js, and the overhead camera is a long lens.

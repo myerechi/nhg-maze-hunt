@@ -57,7 +57,8 @@ class Match extends Rules {
           p.pitch = c[5];
           p.theta = thetaFromYaw(p.yaw);
           this.walk2(p, c[2], c[3], STEP);
-          if (c[6]) this.asSeen(p, c[7], () => this.act(p));
+          if (c[6] & 2) this.actSkill(p);
+          if (c[6] & 1) this.asSeen(p, c[7], () => this.act(p));
         }
       }
     }
@@ -91,6 +92,7 @@ class Match extends Rules {
   /** May v's screen show where o is? Generous around corners, so nobody pops into view late. */
   shows(v, o) {
     if (v === o || this.state !== 'phase2' || !v.alive || !o.alive) return true;
+    if (v.role === 'hunter' && this.xrayT > 0) return true;
     const d = Math.hypot(v.x - o.x, v.y - o.y);
     if (d < 1.5 || (o.role === 'hunter' && d < 4.2)) return true; // survivors get an arrow to a hunter this close
     const g = this.grid, ahead = 0.25, R = 0.3;
@@ -130,7 +132,7 @@ class Match extends Rules {
   /** One event as player v may learn it, or null. */
   eventFor(v, [type, d]) {
     if ((type === 'orb' || type === 'grab') && d.id !== v.id) return null;
-    if (type === 'skill' && !this.shows(v, this.players[d.id])) return [type, { id: d.id, kind: d.kind, ear: this.ear(v, d.x, d.y) }];
+    if ((type === 'skill' || type === 'hskill') && !this.shows(v, this.players[d.id])) return [type, { id: d.id, kind: d.kind, ear: this.ear(v, d.x, d.y) }];
     return [type, d];
   }
 
@@ -144,11 +146,11 @@ class Match extends Rules {
     const s = {
       m: 's', T: Math.round(this.now), st: this.state, r: this.round, t: r3(this.t), ack: seat.ack,
       p: this.players.map((p) => (this.shows(v, p) ? [r3(p.x), r3(p.y), r3(p.theta), (p.alive ? 1 : 0) + (p.shieldT > 0 ? 2 : 0)] : 0)),
-      me: [r5(v.x), r5(v.y), v.dir, r5(v.theta), SKILL_IDS.indexOf(v.skill), r3(v.dashT), r3(v.shieldT), r3(v.dazeT)],
+      me: [r5(v.x), r5(v.y), v.dir, r5(v.theta), SKILL_IDS.indexOf(v.skill), r3(v.dashT), r3(v.shieldT), r3(v.dazeT), r5(v.rushT), r5(v.rushA), v.rushN, v.rushAt],
     };
     if (this.seesItem(v)) s.i = [this.item.x, this.item.y];
     if (this.hunter) {
-      s.h = [Number.isFinite(this.ammo) ? this.ammo : -1, r3(this.fireCD), r3(this.slowT), r3(this.slowK), this.trapped ? 1 : 0, r3(this.endTimer)];
+      s.h = [Number.isFinite(this.ammo) ? this.ammo : -1, r3(this.fireCD), r3(this.slowT), r3(this.slowK), this.trapped ? 1 : 0, r3(this.endTimer), r3(this.skillCD), r3(this.xrayT)];
       if (this.axe) s.x = [{ hand: 0, fly: 1, ground: 2 }[this.axe.state], r3(this.axe.x), r3(this.axe.y), r3(this.axe.h), r3(this.axe.theta || 0)];
     }
     if (hunt) {
@@ -177,7 +179,7 @@ class Match extends Rules {
     return {
       m: 'round', r: this.round, n: this.rounds, w: this.weapon.id, shape: this.shape, grid: this.roundGrid, st: this.state, t: r3(this.t), T: Math.round(this.now),
       seat: seat.i, pos: this.players.map((p) => [r3(p.x), r3(p.y), r3(p.theta), p.score, p.alive ? 1 : 0, p.kills]),
-      hint: this.hint, revealed: this.revealed, pick: late ? this.pick : null,
+      hint: this.hint, revealed: this.revealed, pick: late ? this.pick : null, broken: this.broken,
       rows: this.state === 'results' ? this.rows() : null, reason: this.endReason,
     };
   }
@@ -277,7 +279,7 @@ export class Room {
       if (!Array.isArray(c) || c.length !== 8 || !c.every(Number.isFinite) || c[0] <= last) continue;
       last = c[0];
       const first = c[1] % 8 === 1; // phase 1: a direction, phase 2: two axes
-      seat.queue.push([c[0], c[1], first ? clamp(Math.round(c[2]), -1, 3) : clamp(Math.round(c[2]), -1, 1), clamp(Math.round(c[3]), -1, 1), c[4] % (Math.PI * 200), clamp(c[5], -1.35, 1.35), c[6] ? 1 : 0, c[7]]);
+      seat.queue.push([c[0], c[1], first ? clamp(Math.round(c[2]), -1, 3) : clamp(Math.round(c[2]), -1, 1), clamp(Math.round(c[3]), -1, 1), c[4] % (Math.PI * 200), clamp(c[5], -1.35, 1.35), c[6] & 3, c[7]]);
     }
     if (seat.queue.length > QUEUE_MAX) seat.queue.splice(0, seat.queue.length - QUEUE_MAX);
     seat.seen = this.now;

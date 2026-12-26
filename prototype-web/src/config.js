@@ -21,6 +21,7 @@ export const CFG = {
   TRANSITION: 2.8,         // s: camera swoop + wall collapse
   COLLAPSE_RATIO: 0.3,     // share of inner wall tiles that fall
   COLLAPSE_FALLOFF: 6,     // tiles: collapse is densest around the pickup point
+  DETOUR_MAX: 12,          // steps: a wall that takes longer than this to walk around falls too
   // Phase 2: 3D hunt
   P2_TIME: 55,
   P2_SPEED_M: 6.5,         // m/s

@@ -19,6 +19,7 @@ export class Input {
     this.mdx = 0;
     this.mdy = 0;
     this.fire = false;
+    this.fire2 = false;        // second button: the hunter's skill
     this.play = false;         // a match is running: the pointer belongs to the game
     this.look = false;         // 3D phase, alive: mouse movement turns the view
     this.locked = false;
@@ -39,6 +40,7 @@ export class Input {
         this.dirStack.push(e.code);
       }
       if (e.code === 'Space') this.fire = true;
+      if (e.code === 'KeyF') this.fire2 = true;
       this.onKey?.(e.code);
     });
     addEventListener('keyup', (e) => {
@@ -57,6 +59,7 @@ export class Input {
       this.mdy += e.movementY || 0;
     });
     document.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && this.play && this.locked) this.fire2 = true;
       if (e.button !== 0 || !this.play) return;
       if (this.locked) this.fire = true;
       else this.tryLock(); // this click only brings the mouse back into the game, it does not shoot
@@ -69,7 +72,7 @@ export class Input {
         this.everLocked = true;
         this.refused = false;
         this.mdx = this.mdy = 0;
-        this.fire = false;
+        this.fire = this.fire2 = false;
         if (!this.play) document.exitPointerLock(); // the match ended while the request was on its way
       } else if (was && this.play) {
         this.retryAt = performance.now() + 1300; // browsers refuse a new lock right after Esc
@@ -92,7 +95,7 @@ export class Input {
     if (on === this.look) return;
     this.look = on;
     this.mdx = this.mdy = 0;
-    this.fire = false;
+    this.fire = this.fire2 = false;
   }
 
   /** Browsers want a recent click or key press for this; without one it does nothing. */
@@ -149,7 +152,7 @@ export class Input {
 
   consumeFire() {
     const f = this.fire;
-    this.fire = false;
+    this.fire = this.fire2 = false;
     return f;
   }
 }

@@ -256,6 +256,22 @@ export class Sfx {
     else { this.tone(o, 'sine', 330, 990, 0.35, 0.35); this.tone(o, 'triangle', 660, 1980, 0.35, 0.14); }
   }
 
+  hunterSkill(at = HERE, id) {
+    const o = this.out(at, 0.6);
+    if (id === 'rush') { this.noise(o, 0.55, 1, 'bandpass', 260, 2600, 0, 0.05, 0.9); this.tone(o, 'sawtooth', 70, 190, 0.45, 0.4); this.tone(o, 'sine', 58, 120, 0.4, 0.7); }
+    else if (id === 'xray') { this.tone(o, 'sine', 420, 1680, 0.4, 0.3); this.tone(o, 'triangle', 1680, 1640, 0.9, 0.14, 0.3); this.noise(o, 0.5, 0.14, 'bandpass', 900, 5200, 0, 0.1, 4); }
+    else if (id === 'breach') { this.noise(o, 0.05, 1, 'highpass', 1200); this.noise(o, 0.6, 1.2, 'lowpass', 3000, 140); this.tone(o, 'sine', 110, 26, 0.5, 1.2); }
+    else { this.noise(o, 0.3, 0.8, 'bandpass', 420, 2400, 0, 0.05, 1.2); this.tone(o, 'triangle', 260, 520, 0.18, 0.35); }
+  }
+
+  /** A wall coming down during the hunt. */
+  crumble(at) {
+    const o = this.out(at, 0.6);
+    this.noise(o, 0.12, 1, 'lowpass', 2800, 500);
+    this.tone(o, 'sine', 120, 36, 0.32, 0.9);
+    for (let i = 0; i < 7; i++) this.noise(o, rnd(0.05, 0.13), 0.5, 'bandpass', rnd(280, 1400), rnd(120, 400), 0.08 + Math.random() * 0.6, 0.002, 1.5);
+  }
+
   snap(at) {
     const o = this.out(at, 0.6);
     this.noise(o, 0.05, 1, 'bandpass', 3400, 1600, 0, 0.001, 2);

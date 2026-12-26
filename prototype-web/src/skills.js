@@ -10,6 +10,16 @@ export const SKILLS = {
 };
 export const SKILL_IDS = Object.keys(SKILLS);
 
+// The hunter's skill comes with the weapon and recharges. Every one of them deals with walls: a hunter
+// can always get at someone who is right behind one. Only inner walls break, and they stay broken.
+export const HUNTER_SKILLS = {
+  knife: { id: 'rush', name: '벽 돌진', desc: '벽을 부수며 돌진', cd: 8, time: 0.45, speed: 26 / CFG.TILE, walls: 2, reach: 3.6, tip: '돌진 방향에서 옆으로 피하기' },
+  gun: { id: 'xray', name: '투시', desc: '2.5초간 벽 너머 보기 · 총알이 벽 관통', cd: 22, time: 2.5, pierce: 1.7, tip: '잠깐 동안 벽 뒤도 위험' },
+  shotgun: { id: 'breach', name: '벽 폭파', desc: '앞쪽 벽을 폭파', cd: 8, walls: 2, reach: 3.5, tip: '벽에서 떨어지기' },
+  axe: { id: 'smash', name: '파쇄 투척', desc: '벽을 뚫고 날아가는 도끼', cd: 9, walls: 2, reach: 3.8, tip: '벽 뒤도 위험' },
+};
+export const HUNTER_SKILL_FIRST = 3; // s into the chase until the first use
+
 export const OBJ = {
   ORBS: 12,                 // orbs on the map at once
   ORB_RESPAWN: 2,           // s until a taken orb is replaced somewhere else
